@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Truck GPS 3.0</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f1f5f9;color:#17202a}
+header{background:#172b4d;color:white;padding:20px}main{max-width:950px;margin:20px auto;padding:0 14px}
+.card{background:white;border-radius:12px;padding:18px;margin-bottom:15px;box-shadow:0 2px 12px #0001}
+h2{font-size:18px;margin:0 0 12px}.muted{font-size:14px;line-height:1.5;color:#475569}
+label{font-size:13px;font-weight:bold}input,select{width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px;margin:5px 0 10px}
+button,.btn{display:inline-block;padding:11px 14px;border:0;border-radius:8px;background:#1769aa;color:white;text-decoration:none;font-size:14px;cursor:pointer}
+.secondary{background:#334155}.danger{background:#b42318}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.item{border:1px solid #e2e8f0;border-radius:9px;padding:12px;margin-top:9px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.item small{display:block;color:#64748b;margin-top:3px}#status{font-size:14px;margin-top:10px;padding:10px;border-radius:8px;background:#f1f5f9}
+.warning{background:#fff7ed;padding:12px;border-left:4px solid #ea580c;border-radius:7px;font-size:14px;line-height:1.5}
+.good{background:#ecfdf3!important;color:#166534}.bad{background:#fef2f2!important;color:#991b1b}
+</style></head>
+<body>
+<header><h1>Truck GPS 3.0</h1><div>Destinos guardados · Uruguay</div></header>
+<main>
+<section class="card">
+<h2>Mis destinos</h2>
+<p class="muted">Agregá lugares habituales. Los destinos se guardan en este navegador mientras abras Truck GPS desde el acceso indicado.</p>
+<div class="grid">
+<div><label for="name">Nombre del lugar</label><input id="name" placeholder="Ej.: Silo del Norte"></div>
+<div><label for="type">Tipo</label><select id="type"><option>Silo / acopio</option><option>Arrocera / molino</option><option>Chacra / campo</option><option>Otro</option></select></div>
+<div><label for="dept">Departamento</label><select id="dept"><option>Artigas</option><option>Salto</option><option>Paysandú</option><option>Tacuarembó</option><option>Durazno</option><option>Florida</option></select></div>
+</div>
+<label for="ref">Dirección o referencia</label><input id="ref" placeholder="Ej.: Ruta 3 km 370, cerca de Paysandú">
+<div class="row"><button id="save">Guardar destino</button><button id="export" class="secondary">Exportar copia</button><button id="importBtn" class="secondary">Importar copia</button><input id="importFile" type="file" accept="application/json" hidden></div>
+<div id="status" role="status">Cargando almacenamiento...</div><div id="list"></div>
+</section>
+<section class="card"><h2>Perfil del vehículo</h2><div class="grid">
+<div><b>Configuración</b><p>2 ejes + 3 ejes (5 total)</p></div><div><b>Ancho de referencia</b><p>2,60 m</p></div><div><b>Largo de referencia</b><p>20,00 m</p></div><div><b>Peso bruto de referencia</b><p>45.000 kg</p></div>
+</div><p class="muted">Referencias del proyecto; confirmar valores reales y documentación del vehículo.</p></section>
+<section class="card"><h2>Mapa y búsquedas</h2><div class="row">
+<a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/#map=7/-32.5/-56.0">Abrir mapa de Uruguay</a>
+<a class="btn secondary" target="_blank" rel="noopener" href="https://www.openstreetmap.org">OpenStreetMap</a>
+</div></section>
+<section class="card"><div class="warning">Esta versión guarda destinos y abre mapas. Todavía no calcula rutas aptas para camiones ni verifica restricciones oficiales. No usarla para elegir rutas reales.</div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const KEY='truckgps_destinations_v30';
+let data=[];
+function status(msg,kind=''){ $('status').textContent=msg; $('status').className=kind; }
+function readData(){
+ try {
+  const raw=localStorage.getItem(KEY);
+  const parsed=raw?JSON.parse(raw):[];
+  if(!Array.isArray(parsed)) throw new Error('Formato de datos inválido');
+  data=parsed;
+  return true;
+ } catch(e) { data=[]; status('No se pudo leer el almacenamiento: '+e.message,'bad'); return false; }
+}
+function persist(){
+ try {
+  localStorage.setItem(KEY,JSON.stringify(data));
+  const check=JSON.parse(localStorage.getItem(KEY)||'null');
+  if(!Array.isArray(check)||check.length!==data.length) throw new Error('La comprobación no coincide');
+  return true;
+ } catch(e) { status('No se pudo guardar: '+e.message,'bad'); return false; }
+}
+function render(){
+ const list=$('list'); list.innerHTML='';
+ if(!data.length){list.innerHTML='<p class="muted">No hay destinos guardados todavía.</p>';return;}
+ data.forEach((d,i)=>{
+  const el=document.createElement('div');el.className='item';
+  const info=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small');
+  b.textContent=d.name;small.textContent=d.type+' · '+d.dept+' · '+d.ref;info.append(b,small);
+  const actions=document.createElement('div');actions.className='row';
+  const find=document.createElement('button');find.textContent='Buscar';find.onclick=()=>window.open('https://www.openstreetmap.org/search?query='+encodeURIComponent(d.ref+', '+d.dept+', Uruguay'),'_blank','noopener');
+  const del=document.createElement('button');del.textContent='Eliminar';del.className='danger';del.onclick=()=>{
+   data.splice(i,1);if(persist()){render();status('Destino eliminado y cambios guardados.','good');}
+  };
+  actions.append(find,del);el.append(info,actions);list.append(el);
+ });
+}
+$('save').onclick=()=>{
+ const name=$('name').value.trim(),ref=$('ref').value.trim();
+ if(!name||!ref){status('Completá el nombre y la dirección o referencia.','bad');return;}
+ data.push({name,type:$('type').value,dept:$('dept').value,ref});
+ if(persist()){render();status('¡Destino guardado! Probá recargar la página para comprobarlo.','good');$('name').value='';$('ref').value='';}
+ else {data.pop();render();}
+};
+$('export').onclick=()=>{
+ const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='truck-gps-destinos.json';a.click();URL.revokeObjectURL(a.href);
+ status('Copia de seguridad descargada.','good');
+};
+$('importBtn').onclick=()=>$('importFile').click();
+$('importFile').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+  const imported=JSON.parse(await file.text());if(!Array.isArray(imported))throw new Error('El archivo no tiene el formato esperado');
+  data=imported;if(persist()){render();status('Copia importada correctamente.','good');}
+ }catch(err){status('No se pudo importar: '+err.message,'bad');}
+ e.target.value='';
+};
+readData();render();
+if(location.protocol==='http:' && (location.hostname==='localhost' || location.hostname==='127.0.0.1')) status('Almacenamiento local listo. Los destinos se guardarán en este navegador.','good');
+else status('Atención: abrí Truck GPS desde el archivo INICIAR_TRUCK_GPS.bat para usar el guardado persistente.','bad');
+</script></body></html>
