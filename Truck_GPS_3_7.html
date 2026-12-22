@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Truck GPS 3.7</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f1f5f9;color:#17202a}
+header{background:#172b4d;color:white;padding:20px}
+#roadMap{height:520px;width:100%;border-radius:10px;border:1px solid #cbd5e1;background:#e2e8f0}
+.map-status{font-size:14px;margin-top:10px;padding:10px;border-radius:8px;background:#f1f5f9}
+.map-actions{margin:10px 0}main{max-width:950px;margin:20px auto;padding:0 14px}
+.card{background:white;border-radius:12px;padding:18px;margin-bottom:15px;box-shadow:0 2px 12px #0001}
+h2{font-size:18px;margin:0 0 12px}.muted{font-size:14px;line-height:1.5;color:#475569}
+label{font-size:13px;font-weight:bold}input,select{width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px;margin:5px 0 10px}
+button,.btn{display:inline-block;padding:11px 14px;border:0;border-radius:8px;background:#1769aa;color:white;text-decoration:none;font-size:14px;cursor:pointer}
+.secondary{background:#334155}.danger{background:#b42318}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.item{border:1px solid #e2e8f0;border-radius:9px;padding:12px;margin-top:9px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.item small{display:block;color:#64748b;margin-top:3px}#status{font-size:14px;margin-top:10px;padding:10px;border-radius:8px;background:#f1f5f9}
+.warning{background:#fff7ed;padding:12px;border-left:4px solid #ea580c;border-radius:7px;font-size:14px;line-height:1.5}
+.good{background:#ecfdf3!important;color:#166534}.bad{background:#fef2f2!important;color:#991b1b}
+</style></head>
+<body>
+<header><h1>Truck GPS 3.7</h1><div>Planificación y evaluación de recorridos para tránsito pesado · Uruguay</div></header>
+<main>
+<section class="card">
+<h2>Mis destinos</h2>
+<p class="muted">Agregá lugares habituales. Los destinos se guardan en este navegador mientras abras Truck GPS desde el acceso indicado.</p>
+<div class="grid">
+<div><label for="name">Nombre del lugar</label><input id="name" placeholder="Ej.: Silo del Norte"></div>
+<div><label for="type">Tipo</label><select id="type"><option>Silo / acopio</option><option>Arrocera / molino</option><option>Chacra / campo</option><option>Otro</option></select></div>
+<div><label for="dept">Departamento</label><select id="dept"><option>Artigas</option><option>Salto</option><option>Paysandú</option><option>Tacuarembó</option><option>Durazno</option><option>Florida</option></select></div>
+</div>
+<label for="ref">Dirección o referencia</label><input id="ref" placeholder="Ej.: Ruta 3 km 370, cerca de Paysandú">
+<div class="row"><button id="save">Guardar destino</button><button id="export" class="secondary">Exportar copia</button><button id="importBtn" class="secondary">Importar copia</button><input id="importFile" type="file" accept="application/json" hidden></div>
+<div id="status" role="status">Cargando almacenamiento...</div><div id="list"></div>
+</section>
+
+<section class="card">
+<h2>Planificador de recorridos para tránsito pesado</h2>
+<p class="muted">Ingresá el origen y el destino. Podés elegir un destino que ya tengas guardado.</p>
+<div class="grid">
+ <div><label for="routeFrom">Origen</label><input id="routeFrom" placeholder="Ej.: Baltasar Brum, Artigas"></div>
+ <div><label for="routeTo">Destino</label><input id="routeTo" placeholder="Ej.: Silo / acopio, Paysandú"></div>
+</div>
+<div class="grid">
+ <div><label for="savedRoute">Usar destino guardado</label><select id="savedRoute"><option value="">Elegir un destino guardado...</option></select></div>
+ <div><label for="routeDept">Departamento de destino</label><select id="routeDept"><option>Artigas</option><option>Salto</option><option>Paysandú</option><option>Tacuarembó</option><option>Durazno</option><option>Florida</option></select></div>
+</div>
+<div class="row"><button id="calculateMtopRoute">Calcular recorrido experimental con MTOP</button><button id="openRoute" class="secondary">Abrir referencia en Google Maps</button></div>
+<div id="mtopRouteResult" class="warning" role="status" style="margin-top:10px">Cargá primero los caminos del MTOP. El cálculo experimental solo seguirá la geometría disponible y no verifica restricciones para camiones.</div>
+<div class="warning" style="margin-top:12px">La ruta que se abre en Google Maps es una referencia para vehículos comunes. No es una ruta calculada ni validada para tránsito pesado. No seguirla sin comprobar previamente restricciones y condiciones del recorrido.</div>
+<div class="card" style="margin:14px 0 0;padding:14px;border:1px solid #cbd5e1;box-shadow:none">
+ <h2 style="margin-bottom:6px">Control previo para camión con zorra</h2>
+ <p class="muted">Registrá lo que ya se pudo comprobar del recorrido. Si un dato es desconocido, queda pendiente: el sistema nunca lo marcará como apto automáticamente.</p>
+ <div class="grid">
+  <div><label for="checkBridges">Puentes: límite de peso comprobado</label><select id="checkBridges"><option value="unknown">Sin verificar</option><option value="yes">Comprobado para este vehículo</option><option value="no">Restricción incompatible</option></select></div>
+  <div><label for="checkHeight">Altura libre del recorrido</label><select id="checkHeight"><option value="unknown">Sin verificar</option><option value="yes">Comprobada y suficiente</option><option value="no">Altura insuficiente</option></select></div>
+  <div><label for="checkWidth">Ancho y largo permitidos</label><select id="checkWidth"><option value="unknown">Sin verificar</option><option value="yes">Comprobados para este vehículo</option><option value="no">Restricción incompatible</option></select></div>
+  <div><label for="checkRoad">Estado y tipo de camino</label><select id="checkRoad"><option value="unknown">Sin verificar</option><option value="yes">Comprobado para el vehículo y condiciones actuales</option><option value="no">Tramo no adecuado</option></select></div>
+  <div><label for="checkWorks">Obras y cortes vigentes</label><select id="checkWorks"><option value="unknown">Sin verificar</option><option value="yes">Consultados; sin impedimentos conocidos</option><option value="no">Hay corte o restricción</option></select></div>
+  <div><label for="checkPermission">Circulación de tránsito pesado</label><select id="checkPermission"><option value="unknown">Sin verificar</option><option value="yes">Autorización/restricciones comprobadas</option><option value="no">No permitido</option></select></div>
+ </div>
+ <label for="checkSource">Fuente, fecha o referencia de la comprobación</label><input id="checkSource" placeholder="Ej.: MTOP, organismo responsable, consulta del día...">
+ <div class="row"><button id="evaluateRoute">Evaluar comprobaciones</button><button id="resetChecks" class="secondary">Limpiar controles</button></div>
+ <div id="routeAssessment" class="warning" role="status" style="margin-top:10px">Estado: recorrido sin verificar. Completá los controles antes de considerar el viaje.</div>
+</div>
+</section>
+
+<section class="card">
+<h2>Rutas habituales</h2>
+<p class="muted">Guardá recorridos con un nombre propio para volver a consultarlos rápidamente. Se guardan en este navegador.</p>
+<div class="grid">
+ <div><label for="habitName">Nombre de la ruta</label><input id="habitName" placeholder="Ej.: Paysandú → Salto - Soja"></div>
+ <div><label for="habitFrom">Origen de la ruta</label><input id="habitFrom" placeholder="Ej.: Paysandú, Uruguay"></div>
+ <div><label for="habitTo">Destino de la ruta</label><input id="habitTo" placeholder="Ej.: Silo, Salto, Uruguay"></div>
+</div>
+<div class="row"><button id="saveHabit">Guardar ruta habitual</button></div>
+<div id="habitStatus" role="status" class="muted" style="margin-top:8px">Todavía no hay rutas habituales guardadas.</div>
+<div id="habitList"></div>
+</section>
+
+<section class="card">
+<h2>Historial de viajes</h2>
+<p class="muted">Registrá los viajes cuando hayan terminado. El historial queda guardado en este navegador y permite consultar los viajes anteriores.</p>
+<div class="grid">
+ <div><label for="tripDate">Fecha del viaje</label><input id="tripDate" type="date"></div>
+ <div><label for="tripFrom">Origen</label><input id="tripFrom" placeholder="Ej.: Paysandú, Uruguay"></div>
+ <div><label for="tripTo">Destino</label><input id="tripTo" placeholder="Ej.: Silo, Salto, Uruguay"></div>
+ <div><label for="tripCargo">Tipo de carga</label><input id="tripCargo" list="cargoOptions" placeholder="Ej.: Soja"><datalist id="cargoOptions"><option value="Soja"><option value="Arroz"><option value="Cebada"><option value="Trigo"><option value="Maíz"><option value="Otro"></datalist></div>
+</div>
+<div class="row"><button id="saveTrip">Registrar viaje terminado</button><button id="exportTrips" class="secondary">Exportar historial</button></div>
+<div id="tripStatus" role="status" class="muted" style="margin-top:8px">Todavía no hay viajes registrados.</div>
+<div id="tripList"></div>
+</section>
+
+<section class="card">
+<h2>Registro de cargas</h2>
+<p class="muted">Anotá cada carga y descarga para llevar un control. El peso es un dato de registro: verificá siempre la documentación y los límites legales antes de circular.</p>
+<div class="grid">
+ <div><label for="loadDate">Fecha</label><input id="loadDate" type="date"></div>
+ <div><label for="loadProduct">Producto</label><input id="loadProduct" list="loadProducts" placeholder="Ej.: Soja"><datalist id="loadProducts"><option value="Soja"><option value="Arroz"><option value="Cebada"><option value="Trigo"><option value="Maíz"><option value="Otro"></datalist></div>
+ <div><label for="loadWeight">Peso cargado (toneladas)</label><input id="loadWeight" type="number" min="0" step="0.01" placeholder="Ej.: 28.5"></div>
+ <div><label for="loadOrigin">Lugar de carga</label><input id="loadOrigin" placeholder="Ej.: Acopio, Paysandú"></div>
+ <div><label for="loadDestination">Lugar de descarga</label><input id="loadDestination" placeholder="Ej.: Molino, Salto"></div>
+</div>
+<label for="loadNotes">Observaciones (opcional)</label><textarea id="loadNotes" rows="2" placeholder="Detalles de la carga..."></textarea>
+<div class="row"><button id="saveLoad">Guardar carga</button><button id="exportLoads" class="secondary">Exportar cargas</button></div>
+<div id="loadStatus" role="status" class="muted" style="margin-top:8px">Todavía no hay cargas registradas.</div>
+<div id="loadList"></div>
+</section>
+
+<section class="card"><h2>Perfil del vehículo</h2><div class="grid">
+<div><b>Configuración</b><p>2 ejes + 3 ejes (5 total)</p></div><div><b>Ancho de referencia</b><p>2,60 m</p></div><div><b>Largo de referencia</b><p>20,00 m</p></div><div><b>Peso bruto de referencia</b><p>45.000 kg</p></div>
+</div><p class="muted">Referencias del proyecto; confirmar valores reales y documentación del vehículo.</p></section>
+<section class="card"><h2>Mapa de Uruguay y caminería nacional del MTOP</h2>
+<p class="muted">El mapa base usa OpenStreetMap. El botón consulta la capa de Caminería Nacional publicada por el MTOP y dibuja sus geometrías cuando el servicio responde correctamente.</p>
+<div class="row map-actions"><button id="loadMtopRoads">Cargar caminos del MTOP</button><a class="btn secondary" target="_blank" rel="noopener" href="https://geoportal.mtop.gub.uy/geoservicios">Abrir geoservicios del MTOP</a></div>
+<div id="roadMap" aria-label="Mapa de Uruguay con caminería nacional"></div>
+<div id="mtopStatus" class="map-status" role="status">Preparando el mapa. Tocá “Cargar caminos del MTOP” para consultar la red vial.</div>
+<div class="warning" style="margin-top:10px">La capa muestra geometría de caminos; no confirma habilitación para camiones, límites de puentes, altura, ancho, peso, obras ni estado actual. No usarla como autorización ni como navegación para un viaje real.</div>
+</section>
+<section class="card"><div class="warning">Truck GPS 3.7 incorpora un cálculo experimental sobre segmentos de la geometría WFS del MTOP. Puede fallar si la red no está conectada topológicamente y no verifica restricciones de tránsito pesado. No usarlo como navegación ni autorización de circulación.</div></section>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+const $=id=>document.getElementById(id);
+const KEY='truckgps_destinations_v30';
+const ROUTES_KEY='truckgps_routes_v32';
+const TRIPS_KEY='truckgps_trips_v33';
+const LOADS_KEY='truckgps_loads_v34';
+
+// Mapa de referencia: dibuja la capa WFS del MTOP, sin calcular rutas.
+let roadMap=null;
+let mtopRoadLayer=null;
+let mtopGeoJSON=null;
+let mtopCalculatedRoute=null;
+const MTOP_WFS_URL='https://geoservicios.mtop.gub.uy/geoserver/inf_tte_ttelog_terrestre/v_camineria_nacional/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=v_camineria_nacional&outputFormat=application%2Fjson&srsName=EPSG%3A4326';
+function setMtopStatus(message,kind=''){
+ const el=$('mtopStatus');
+ if(!el)return;
+ el.textContent=message;
+ el.className='map-status '+kind;
+}
+function initRoadMap(){
+ if(!window.L){setMtopStatus('No se pudo cargar la biblioteca del mapa. Revisá tu conexión a internet.','bad');return;}
+ roadMap=L.map('roadMap').setView([-32.7,-56.0],6);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+  maxZoom:19, attribution:'© OpenStreetMap contributors'
+ }).addTo(roadMap);
+}
+async function loadMtopRoads(){
+ const btn=$('loadMtopRoads');
+ if(!roadMap){setMtopStatus('El mapa todavía no está disponible. Revisá tu conexión y recargá la página.','bad');return;}
+ btn.disabled=true;btn.textContent='Cargando caminos...';
+ setMtopStatus('Consultando la capa de Caminería Nacional del MTOP. Puede demorar…');
+ try{
+  const response=await fetch(MTOP_WFS_URL,{method:'GET',headers:{'Accept':'application/geo+json, application/json'}});
+  if(!response.ok)throw new Error('El servicio respondió HTTP '+response.status);
+  const data=await response.json();
+  if(!data || !Array.isArray(data.features))throw new Error('La respuesta no tiene el formato GeoJSON esperado.');
+  if(!data.features.length)throw new Error('El servicio respondió, pero no devolvió caminos.');
+  mtopGeoJSON=data;
+  if(mtopCalculatedRoute){roadMap.removeLayer(mtopCalculatedRoute);mtopCalculatedRoute=null;}
+  if(mtopRoadLayer)roadMap.removeLayer(mtopRoadLayer);
+  mtopRoadLayer=L.geoJSON(data,{
+   style:()=>({color:'#d97706',weight:2.2,opacity:0.85}),
+   onEachFeature:(feature,layer)=>{
+    const props=feature.properties||{};
+    const entries=Object.entries(props).filter(([k,v])=>v!==null&&v!==undefined&&String(v).trim()!=='').slice(0,8);
+    if(entries.length){
+     const content=entries.map(([k,v])=>'<b>'+String(k).replace(/[&<>"']/g,'')+'</b>: '+String(v).replace(/[&<>"']/g,'').slice(0,180)).join('<br>');
+     layer.bindPopup(content);
+    }
+   }
+  }).addTo(roadMap);
+  const bounds=mtopRoadLayer.getBounds();
+  if(bounds.isValid())roadMap.fitBounds(bounds,{padding:[12,12]});
+  setMtopStatus('Caminería del MTOP cargada: '+data.features.length.toLocaleString('es-UY')+' elementos. Tocá una línea para ver los datos disponibles.','good');
+ }catch(error){
+  const reason=(error&&error.message)?error.message:String(error);
+  setMtopStatus('No se pudo cargar la capa automáticamente. Puede ser un bloqueo CORS del servicio o un problema temporal. Detalle: '+reason+' · Podés abrir la URL WFS en otra pestaña para comprobar que el servicio siga disponible.','bad');
+ }finally{
+  btn.disabled=false;btn.textContent='Volver a cargar caminos del MTOP';
+ }
+}
+
+// Construye un grafo experimental a partir de los vértices de las líneas del MTOP.
+// Solo conecta coordenadas coincidentes al redondear; no corrige intersecciones ni restricciones.
+function routeDistance(a,b){
+ const rad=x=>x*Math.PI/180, R=6371000;
+ const dLat=rad(b[1]-a[1]), dLon=rad(b[0]-a[0]);
+ const q=Math.sin(dLat/2)**2+Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(dLon/2)**2;
+ return 2*R*Math.asin(Math.sqrt(q));
+}
+function extractLines(g,out=[]){
+ if(!g)return out;
+ if(g.type==='LineString')out.push(g.coordinates);
+ else if(g.type==='MultiLineString')out.push(...g.coordinates);
+ else if(g.type==='GeometryCollection')for(const x of g.geometries||[])extractLines(x,out);
+ return out;
+}
+function buildMtopGraph(){
+ if(!mtopGeoJSON?.features?.length)throw new Error('Primero cargá los caminos del MTOP.');
+ const nodes=new Map();
+ const key=c=>Number(c[0]).toFixed(5)+','+Number(c[1]).toFixed(5);
+ const getNode=c=>{const k=key(c);let n=nodes.get(k);if(!n){n={key:k,coord:[Number(c[0]),Number(c[1])],edges:[]};nodes.set(k,n);}return n;};
+ for(const f of mtopGeoJSON.features){
+  for(const line of extractLines(f.geometry)){
+   for(let i=1;i<line.length;i++){
+    const a=line[i-1],b=line[i];if(!a||!b||!Number.isFinite(+a[0])||!Number.isFinite(+b[0]))continue;
+    const na=getNode(a),nb=getNode(b);if(na===nb)continue;
+    const w=routeDistance(na.coord,nb.coord);if(w>0&&w<10000){na.edges.push([nb.key,w]);nb.edges.push([na.key,w]);}
+   }
+  }
+ }
+ return nodes;
+}
+class MinHeap{
+ constructor(){this.a=[];}
+ push(x){const a=this.a;a.push(x);let i=a.length-1;while(i){let p=(i-1)>>1;if(a[p][0]<=x[0])break;a[i]=a[p];i=p;}a[i]=x;}
+ pop(){const a=this.a;if(!a.length)return null;const top=a[0],last=a.pop();if(a.length){let i=0;while(true){let l=i*2+1,r=l+1,m=i;if(l<a.length&&a[l][0]<a[m][0])m=l;if(r<a.length&&a[r][0]<a[m][0])m=r;if(m===i)break;a[i]=a[m];i=m;}a[i]=last;}return top;}
+}
+function nearestGraphNode(nodes,coord){let best=null,dist=Infinity;for(const n of nodes.values()){const d=routeDistance(n.coord,coord);if(d<dist){dist=d;best=n;}}return {node:best,distance:dist};}
+function shortestMtopPath(nodes,start,end){
+ const dist=new Map([[start.key,0]]),prev=new Map(),heap=new MinHeap();heap.push([0,start.key]);
+ while(heap.a.length){const [d,k]=heap.pop();if(d!==dist.get(k))continue;if(k===end.key)break;const n=nodes.get(k);for(const [to,w] of n.edges){const nd=d+w;if(nd<(dist.get(to)??Infinity)){dist.set(to,nd);prev.set(to,k);heap.push([nd,to]);}}}
+ if(!dist.has(end.key))return null;const path=[];let k=end.key;while(k){path.push(nodes.get(k).coord);if(k===start.key)break;k=prev.get(k);}path.reverse();return {coordinates:path,meters:dist.get(end.key)};
+}
+async function geocodeRoutePlace(q){
+ const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&country=Uruguay&q='+encodeURIComponent(q+', Uruguay');
+ const r=await fetch(url,{headers:{'Accept':'application/json'}});if(!r.ok)throw new Error('No se pudo buscar el lugar en el mapa (HTTP '+r.status+').');
+ const a=await r.json();if(!a.length)throw new Error('No encontramos: '+q+'. Probá con ciudad y departamento.');return [Number(a[0].lon),Number(a[0].lat)];
+}
+async function calculateMtopRoute(){
+ const btn=$('calculateMtopRoute'),panel=$('mtopRouteResult');
+ const from=$('routeFrom').value.trim(),to=$('routeTo').value.trim();
+ if(!from||!to){panel.textContent='Escribí el origen y el destino antes de calcular.';return;}
+ if(!mtopGeoJSON){panel.textContent='Primero tocá “Cargar caminos del MTOP”.';return;}
+ btn.disabled=true;btn.textContent='Calculando…';panel.textContent='Buscando los lugares y construyendo la red vial…';
+ try{
+  const a=await geocodeRoutePlace(from);
+  await new Promise(resolve=>setTimeout(resolve,1100));
+  const b=await geocodeRoutePlace(to);
+  const nodes=buildMtopGraph();if(nodes.size<2)throw new Error('La capa no contiene suficientes segmentos de línea para calcular.');
+  panel.textContent='Red cargada ('+nodes.size.toLocaleString('es-UY')+' nodos). Buscando conexión…';
+  const na=nearestGraphNode(nodes,a),nb=nearestGraphNode(nodes,b);
+  if(na.distance>15000||nb.distance>15000)throw new Error('El origen o destino queda a más de 15 km de la caminería disponible.');
+  const result=shortestMtopPath(nodes,na.node,nb.node);if(!result)throw new Error('No encontramos una conexión continua entre esos puntos en la geometría disponible del MTOP.');
+  if(mtopCalculatedRoute)roadMap.removeLayer(mtopCalculatedRoute);
+  mtopCalculatedRoute=L.polyline(result.coordinates.map(c=>[c[1],c[0]]),{color:'#2563eb',weight:6,opacity:.95}).addTo(roadMap);
+  roadMap.fitBounds(mtopCalculatedRoute.getBounds(),{padding:[25,25]});
+  const km=(result.meters/1000).toFixed(1).replace('.',',');
+  panel.className='warning';panel.textContent='Recorrido experimental encontrado: '+km+' km siguiendo segmentos de la capa MTOP. No es una ruta certificada para camiones. La red puede tener conexiones incompletas y no se verificaron puentes, peso, altura, ancho, obras ni permisos.';
+ }catch(e){panel.className='warning bad';panel.textContent='No se pudo calcular: '+e.message+' Este resultado no debe usarse para guiar un viaje real.';}
+ finally{btn.disabled=false;btn.textContent='Calcular recorrido experimental con MTOP';}
+}
+
+let data=[];
+let habits=[];
+let trips=[];
+let loads=[];
+$('loadDate').value=new Date().toISOString().slice(0,10);
+$('tripDate').value=new Date().toISOString().slice(0,10);
+function status(msg,kind=''){ $('status').textContent=msg; $('status').className=kind; }
+function readHabits(){
+ try { const raw=localStorage.getItem(ROUTES_KEY); const parsed=raw?JSON.parse(raw):[]; habits=Array.isArray(parsed)?parsed:[]; }
+ catch(e){ habits=[]; $('habitStatus').textContent='No se pudieron leer las rutas guardadas: '+e.message; }
+}
+function saveHabits(){
+ try { localStorage.setItem(ROUTES_KEY,JSON.stringify(habits)); return true; }
+ catch(e){ $('habitStatus').textContent='No se pudo guardar la ruta: '+e.message; return false; }
+}
+function renderHabits(){
+ const list=$('habitList'); list.innerHTML='';
+ if(!habits.length){ $('habitStatus').textContent='Todavía no hay rutas habituales guardadas.'; return; }
+ $('habitStatus').textContent='Rutas guardadas: '+habits.length;
+ habits.forEach((r,i)=>{
+  const el=document.createElement('div'); el.className='item';
+  const info=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small');
+  b.textContent=r.name; small.textContent=r.from+' → '+r.to; info.append(b,small);
+  const actions=document.createElement('div'); actions.className='row';
+  const use=document.createElement('button'); use.textContent='Usar ruta'; use.onclick=()=>{ $('routeFrom').value=r.from; $('routeTo').value=r.to; };
+  const go=document.createElement('button'); go.textContent='Abrir en Google Maps'; go.className='secondary'; go.onclick=()=>openGoogleRoute(r.from,r.to);
+  const del=document.createElement('button'); del.textContent='Eliminar'; del.className='danger'; del.onclick=()=>{ habits.splice(i,1); if(saveHabits()) renderHabits(); };
+  actions.append(use,go,del); el.append(info,actions); list.append(el);
+ });
+}
+function openGoogleRoute(from,to){
+ const destination=to.toLowerCase().includes('uruguay')?to:to+', Uruguay';
+ const origin=from.toLowerCase().includes('uruguay')?from:from+', Uruguay';
+ const url='https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(origin)+'&destination='+encodeURIComponent(destination)+'&travelmode=driving';
+ window.open(url,'_blank','noopener');
+}
+$('saveHabit').onclick=()=>{
+ const name=$('habitName').value.trim(),from=$('habitFrom').value.trim(),to=$('habitTo').value.trim();
+ if(!name||!from||!to){ $('habitStatus').textContent='Completá el nombre, el origen y el destino.'; return; }
+ habits.push({name,from,to});
+ if(saveHabits()){ $('habitName').value=''; $('habitFrom').value=''; $('habitTo').value=''; renderHabits(); }
+};
+
+
+function readTrips(){
+ try {
+  const raw=localStorage.getItem(TRIPS_KEY);
+  const parsed=raw?JSON.parse(raw):[];
+  trips=Array.isArray(parsed)?parsed:[];
+ } catch(e) { trips=[]; $('tripStatus').textContent='No se pudo leer el historial: '+e.message; }
+}
+function saveTrips(){
+ try { localStorage.setItem(TRIPS_KEY,JSON.stringify(trips)); return true; }
+ catch(e) { $('tripStatus').textContent='No se pudo guardar el viaje: '+e.message; return false; }
+}
+function renderTrips(){
+ const list=$('tripList'); list.innerHTML='';
+ if(!trips.length){ $('tripStatus').textContent='Todavía no hay viajes registrados.'; return; }
+ $('tripStatus').textContent='Viajes registrados: '+trips.length;
+ trips.forEach((t,i)=>{
+  const el=document.createElement('div'); el.className='item';
+  const info=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small');
+  b.textContent=t.date+' · '+t.from+' → '+t.to;
+  small.textContent='Carga: '+(t.cargo||'No especificada');
+  info.append(b,small);
+  const actions=document.createElement('div'); actions.className='row';
+  const again=document.createElement('button'); again.textContent='Repetir recorrido'; again.className='secondary';
+  again.onclick=()=>{ $('routeFrom').value=t.from; $('routeTo').value=t.to; window.scrollTo({top:$('routeFrom').getBoundingClientRect().top+window.scrollY-20,behavior:'smooth'}); };
+  const del=document.createElement('button'); del.textContent='Eliminar'; del.className='danger';
+  del.onclick=()=>{ if(confirm('¿Eliminar este viaje del historial?')){ trips.splice(i,1); if(saveTrips()) renderTrips(); } };
+  actions.append(again,del); el.append(info,actions); list.append(el);
+ });
+}
+$('saveTrip').onclick=()=>{
+ const date=$('tripDate').value,from=$('tripFrom').value.trim(),to=$('tripTo').value.trim(),cargo=$('tripCargo').value.trim();
+ if(!date||!from||!to){ $('tripStatus').textContent='Completá la fecha, el origen y el destino.'; return; }
+ trips.unshift({date,from,to,cargo});
+ if(saveTrips()){
+  $('tripFrom').value=''; $('tripTo').value=''; $('tripCargo').value='';
+  renderTrips(); $('tripStatus').textContent='¡Viaje registrado correctamente!';
+ }
+};
+$('exportTrips').onclick=()=>{
+ const blob=new Blob([JSON.stringify(trips,null,2)],{type:'application/json'});
+ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='truck-gps-historial-viajes.json'; a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+
+
+function readLoads(){
+ try { const raw=localStorage.getItem(LOADS_KEY); const parsed=raw?JSON.parse(raw):[]; loads=Array.isArray(parsed)?parsed:[]; }
+ catch(e){ loads=[]; $('loadStatus').textContent='No se pudieron leer las cargas: '+e.message; }
+}
+function saveLoads(){
+ try { localStorage.setItem(LOADS_KEY,JSON.stringify(loads)); return true; }
+ catch(e){ $('loadStatus').textContent='No se pudo guardar la carga: '+e.message; return false; }
+}
+function renderLoads(){
+ const list=$('loadList'); list.innerHTML='';
+ if(!loads.length){ $('loadStatus').textContent='Todavía no hay cargas registradas.'; return; }
+ $('loadStatus').textContent='Cargas registradas: '+loads.length;
+ loads.forEach((c,i)=>{
+  const el=document.createElement('div'); el.className='item';
+  const info=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small');
+  b.textContent=c.date+' · '+c.product+' · '+c.weight+' t';
+  small.textContent='Carga: '+c.origin+' → Descarga: '+c.destination+(c.notes?' · '+c.notes:'');
+  info.append(b,small);
+  const del=document.createElement('button'); del.textContent='Eliminar'; del.className='danger';
+  del.onclick=()=>{ if(confirm('¿Eliminar este registro de carga?')){ loads.splice(i,1); if(saveLoads()) renderLoads(); } };
+  el.append(info,del); list.append(el);
+ });
+}
+$('saveLoad').onclick=()=>{
+ const date=$('loadDate').value,product=$('loadProduct').value.trim(),weight=$('loadWeight').value,origin=$('loadOrigin').value.trim(),destination=$('loadDestination').value.trim(),notes=$('loadNotes').value.trim();
+ if(!date||!product||!weight||Number(weight)<=0||!origin||!destination){ $('loadStatus').textContent='Completá fecha, producto, peso mayor que cero, lugar de carga y descarga.'; return; }
+ loads.unshift({date,product,weight:Number(weight),origin,destination,notes});
+ if(saveLoads()){
+  $('loadProduct').value=''; $('loadWeight').value=''; $('loadOrigin').value=''; $('loadDestination').value=''; $('loadNotes').value='';
+  renderLoads(); $('loadStatus').textContent='¡Carga guardada correctamente!';
+ }
+};
+$('exportLoads').onclick=()=>{
+ const blob=new Blob([JSON.stringify(loads,null,2)],{type:'application/json'});
+ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='truck-gps-registro-cargas.json'; a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+
+function readData(){
+ try {
+  const raw=localStorage.getItem(KEY);
+  const parsed=raw?JSON.parse(raw):[];
+  if(!Array.isArray(parsed)) throw new Error('Formato de datos inválido');
+  data=parsed;
+  return true;
+ } catch(e) { data=[]; status('No se pudo leer el almacenamiento: '+e.message,'bad'); return false; }
+}
+function persist(){
+ try {
+  localStorage.setItem(KEY,JSON.stringify(data));
+  const check=JSON.parse(localStorage.getItem(KEY)||'null');
+  if(!Array.isArray(check)||check.length!==data.length) throw new Error('La comprobación no coincide');
+  return true;
+ } catch(e) { status('No se pudo guardar: '+e.message,'bad'); return false; }
+}
+function render(){
+ const list=$('list'); list.innerHTML='';
+ const saved=$('savedRoute');
+ if(saved){
+  const current=saved.value;
+  saved.innerHTML='<option value="">Elegir un destino guardado...</option>';
+  data.forEach((d,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=d.name+' — '+d.dept;saved.append(o);});
+  if(current!=='' && data[Number(current)]) saved.value=current;
+ }
+ if(!data.length){list.innerHTML='<p class="muted">No hay destinos guardados todavía.</p>';return;}
+ data.forEach((d,i)=>{
+  const el=document.createElement('div');el.className='item';
+  const info=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small');
+  b.textContent=d.name;small.textContent=d.type+' · '+d.dept+' · '+d.ref;info.append(b,small);
+  const actions=document.createElement('div');actions.className='row';
+  const find=document.createElement('button');find.textContent='Buscar';find.onclick=()=>window.open('https://www.openstreetmap.org/search?query='+encodeURIComponent(d.ref+', '+d.dept+', Uruguay'),'_blank','noopener');
+  const del=document.createElement('button');del.textContent='Eliminar';del.className='danger';del.onclick=()=>{
+   data.splice(i,1);if(persist()){render();status('Destino eliminado y cambios guardados.','good');}
+  };
+  actions.append(find,del);el.append(info,actions);list.append(el);
+ });
+}
+$('save').onclick=()=>{
+ const name=$('name').value.trim(),ref=$('ref').value.trim();
+ if(!name||!ref){status('Completá el nombre y la dirección o referencia.','bad');return;}
+ data.push({name,type:$('type').value,dept:$('dept').value,ref});
+ if(persist()){render();status('¡Destino guardado! Probá recargar la página para comprobarlo.','good');$('name').value='';$('ref').value='';}
+ else {data.pop();render();}
+};
+$('export').onclick=()=>{
+ const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='truck-gps-destinos.json';a.click();URL.revokeObjectURL(a.href);
+ status('Copia de seguridad descargada.','good');
+};
+$('importBtn').onclick=()=>$('importFile').click();
+$('importFile').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+  const imported=JSON.parse(await file.text());if(!Array.isArray(imported))throw new Error('El archivo no tiene el formato esperado');
+  data=imported;if(persist()){render();status('Copia importada correctamente.','good');}
+ }catch(err){status('No se pudo importar: '+err.message,'bad');}
+ e.target.value='';
+};
+
+$('savedRoute').onchange=()=>{
+ const i=$('savedRoute').value;
+ if(i!=='' && data[Number(i)]){
+  const d=data[Number(i)];
+  $('routeTo').value=d.ref+', '+d.dept+', Uruguay';
+  $('routeDept').value=d.dept;
+ }
+};
+$('openRoute').onclick=()=>{
+ const from=$('routeFrom').value.trim();
+ let to=$('routeTo').value.trim();
+ if(!to){status('Escribí el destino o elegí uno guardado.','bad');return;}
+ if(!from){status('Escribí el lugar de salida.','bad');return;}
+ if(!to.toLowerCase().includes('uruguay')) to += ', '+$('routeDept').value+', Uruguay';
+ openGoogleRoute(from,to);
+ status('Se abrió una referencia visual. No está calculada ni validada para tránsito pesado.','bad');
+};
+
+const CHECK_IDS=['checkBridges','checkHeight','checkWidth','checkRoad','checkWorks','checkPermission'];
+$('evaluateRoute').onclick=()=>{
+ const values=CHECK_IDS.map(id=>$(id).value);
+ const source=$('checkSource').value.trim();
+ const hasNo=values.includes('no');
+ const hasUnknown=values.includes('unknown');
+ const panel=$('routeAssessment');
+ if(hasNo){
+  panel.className='warning bad';
+  panel.textContent='RESULTADO: hay al menos una restricción incompatible o un tramo no adecuado. No uses este recorrido hasta consultar al organismo responsable y confirmar una alternativa.';
+ } else if(hasUnknown){
+  panel.className='warning';
+  panel.textContent='RESULTADO: NO VERIFICADO. Faltan comprobaciones. No se puede considerar apto para el camión con zorra.';
+ } else {
+  panel.className='warning';
+  panel.textContent='RESULTADO: controles declarados como comprobados. Esto no certifica que la ruta sea apta ni reemplaza la confirmación oficial y actualizada antes de circular.';
+ }
+ if(source) panel.textContent += ' Referencia anotada: '+source+'.';
+};
+$('resetChecks').onclick=()=>{
+ CHECK_IDS.forEach(id=>$(id).value='unknown');
+ $('checkSource').value='';
+ $('routeAssessment').className='warning';
+ $('routeAssessment').textContent='Estado: recorrido sin verificar. Completá los controles antes de considerar el viaje.';
+};
+
+initRoadMap();
+$('loadMtopRoads').onclick=loadMtopRoads;
+$('calculateMtopRoute').onclick=calculateMtopRoute;
+readData();render();readHabits();renderHabits();readTrips();renderTrips();readLoads();renderLoads();
+if(location.protocol==='https:' || (location.protocol==='http:' && (location.hostname==='localhost' || location.hostname==='127.0.0.1'))) status('Truck GPS está funcionando. Los destinos se guardan en este navegador.','good');
+else status('Para guardar destinos, abrí Truck GPS desde su sitio publicado en GitHub Pages.','bad');
+</script></body></html>
