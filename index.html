@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Truck GPS 3.1</title>
+<title>Truck GPS 3.2</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f1f5f9;color:#17202a}
 header{background:#172b4d;color:white;padding:20px}main{max-width:950px;margin:20px auto;padding:0 14px}
@@ -17,7 +17,7 @@ button,.btn{display:inline-block;padding:11px 14px;border:0;border-radius:8px;ba
 .good{background:#ecfdf3!important;color:#166534}.bad{background:#fef2f2!important;color:#991b1b}
 </style></head>
 <body>
-<header><h1>Truck GPS 3.1</h1><div>Destinos guardados · Uruguay</div></header>
+<header><h1>Truck GPS 3.2</h1><div>Destinos y rutas habituales · Uruguay</div></header>
 <main>
 <section class="card">
 <h2>Mis destinos</h2>
@@ -46,6 +46,19 @@ button,.btn{display:inline-block;padding:11px 14px;border:0;border-radius:8px;ba
 <div class="row"><button id="openRoute">Consultar recorrido</button></div>
 <div class="warning" style="margin-top:12px">IMPORTANTE: el mapa externo calcula recorridos para vehículos comunes, no para camiones pesados. Esta función sirve solamente para consultar una referencia visual. No confirma que el camino sea apto para un camión con zorra ni verifica puentes, peso, altura, ancho o estado del camino. Antes de circular, confirmar el recorrido con fuentes oficiales y el destino.</div>
 </section>
+
+<section class="card">
+<h2>Rutas habituales</h2>
+<p class="muted">Guardá recorridos con un nombre propio para volver a consultarlos rápidamente. Se guardan en este navegador.</p>
+<div class="grid">
+ <div><label for="habitName">Nombre de la ruta</label><input id="habitName" placeholder="Ej.: Paysandú → Salto - Soja"></div>
+ <div><label for="habitFrom">Origen de la ruta</label><input id="habitFrom" placeholder="Ej.: Paysandú, Uruguay"></div>
+ <div><label for="habitTo">Destino de la ruta</label><input id="habitTo" placeholder="Ej.: Silo, Salto, Uruguay"></div>
+</div>
+<div class="row"><button id="saveHabit">Guardar ruta habitual</button></div>
+<div id="habitStatus" role="status" class="muted" style="margin-top:8px">Todavía no hay rutas habituales guardadas.</div>
+<div id="habitList"></div>
+</section>
 <section class="card"><h2>Perfil del vehículo</h2><div class="grid">
 <div><b>Configuración</b><p>2 ejes + 3 ejes (5 total)</p></div><div><b>Ancho de referencia</b><p>2,60 m</p></div><div><b>Largo de referencia</b><p>20,00 m</p></div><div><b>Peso bruto de referencia</b><p>45.000 kg</p></div>
 </div><p class="muted">Referencias del proyecto; confirmar valores reales y documentación del vehículo.</p></section>
@@ -53,13 +66,51 @@ button,.btn{display:inline-block;padding:11px 14px;border:0;border-radius:8px;ba
 <a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/#map=7/-32.5/-56.0">Abrir mapa de Uruguay</a>
 <a class="btn secondary" target="_blank" rel="noopener" href="https://www.openstreetmap.org">OpenStreetMap</a>
 </div></section>
-<section class="card"><div class="warning">Esta versión guarda destinos y permite consultar recorridos de referencia. No calcula rutas aptas para camiones ni verifica restricciones oficiales. No usarla para elegir rutas reales.</div></section>
+<section class="card"><div class="warning">Esta versión guarda destinos y rutas habituales, y permite consultar recorridos de referencia. No calcula rutas aptas para camiones ni verifica restricciones oficiales. No usarla para elegir rutas reales.</div></section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 const KEY='truckgps_destinations_v30';
+const ROUTES_KEY='truckgps_routes_v32';
 let data=[];
+let habits=[];
 function status(msg,kind=''){ $('status').textContent=msg; $('status').className=kind; }
+function readHabits(){
+ try { const raw=localStorage.getItem(ROUTES_KEY); const parsed=raw?JSON.parse(raw):[]; habits=Array.isArray(parsed)?parsed:[]; }
+ catch(e){ habits=[]; $('habitStatus').textContent='No se pudieron leer las rutas guardadas: '+e.message; }
+}
+function saveHabits(){
+ try { localStorage.setItem(ROUTES_KEY,JSON.stringify(habits)); return true; }
+ catch(e){ $('habitStatus').textContent='No se pudo guardar la ruta: '+e.message; return false; }
+}
+function renderHabits(){
+ const list=$('habitList'); list.innerHTML='';
+ if(!habits.length){ $('habitStatus').textContent='Todavía no hay rutas habituales guardadas.'; return; }
+ $('habitStatus').textContent='Rutas guardadas: '+habits.length;
+ habits.forEach((r,i)=>{
+  const el=document.createElement('div'); el.className='item';
+  const info=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small');
+  b.textContent=r.name; small.textContent=r.from+' → '+r.to; info.append(b,small);
+  const actions=document.createElement('div'); actions.className='row';
+  const use=document.createElement('button'); use.textContent='Usar ruta'; use.onclick=()=>{ $('routeFrom').value=r.from; $('routeTo').value=r.to; };
+  const go=document.createElement('button'); go.textContent='Abrir en Google Maps'; go.className='secondary'; go.onclick=()=>openGoogleRoute(r.from,r.to);
+  const del=document.createElement('button'); del.textContent='Eliminar'; del.className='danger'; del.onclick=()=>{ habits.splice(i,1); if(saveHabits()) renderHabits(); };
+  actions.append(use,go,del); el.append(info,actions); list.append(el);
+ });
+}
+function openGoogleRoute(from,to){
+ const destination=to.toLowerCase().includes('uruguay')?to:to+', Uruguay';
+ const origin=from.toLowerCase().includes('uruguay')?from:from+', Uruguay';
+ const url='https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(origin)+'&destination='+encodeURIComponent(destination)+'&travelmode=driving';
+ window.open(url,'_blank','noopener');
+}
+$('saveHabit').onclick=()=>{
+ const name=$('habitName').value.trim(),from=$('habitFrom').value.trim(),to=$('habitTo').value.trim();
+ if(!name||!from||!to){ $('habitStatus').textContent='Completá el nombre, el origen y el destino.'; return; }
+ habits.push({name,from,to});
+ if(saveHabits()){ $('habitName').value=''; $('habitFrom').value=''; $('habitTo').value=''; renderHabits(); }
+};
+
 function readData(){
  try {
   const raw=localStorage.getItem(KEY);
@@ -135,12 +186,11 @@ $('openRoute').onclick=()=>{
  if(!to){status('Escribí el destino o elegí uno guardado.','bad');return;}
  if(!from){status('Escribí el lugar de salida.','bad');return;}
  if(!to.toLowerCase().includes('uruguay')) to += ', '+$('routeDept').value+', Uruguay';
- const url='https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(from+', Uruguay')+'&destination='+encodeURIComponent(to)+'&travelmode=driving';
- window.open(url,'_blank','noopener');
+ openGoogleRoute(from,to);
  status('Se abrió un recorrido de referencia. Recordá que no está calculado para camiones.','bad');
 };
 
-readData();render();
+readData();render();readHabits();renderHabits();
 if(location.protocol==='https:' || (location.protocol==='http:' && (location.hostname==='localhost' || location.hostname==='127.0.0.1'))) status('Truck GPS está funcionando. Los destinos se guardan en este navegador.','good');
 else status('Para guardar destinos, abrí Truck GPS desde su sitio publicado en GitHub Pages.','bad');
 </script></body></html>
