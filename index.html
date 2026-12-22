@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Truck GPS 3.0</title>
+<title>Truck GPS 3.1</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f1f5f9;color:#17202a}
 header{background:#172b4d;color:white;padding:20px}main{max-width:950px;margin:20px auto;padding:0 14px}
@@ -17,7 +17,7 @@ button,.btn{display:inline-block;padding:11px 14px;border:0;border-radius:8px;ba
 .good{background:#ecfdf3!important;color:#166534}.bad{background:#fef2f2!important;color:#991b1b}
 </style></head>
 <body>
-<header><h1>Truck GPS 3.0</h1><div>Destinos guardados · Uruguay</div></header>
+<header><h1>Truck GPS 3.1</h1><div>Destinos guardados · Uruguay</div></header>
 <main>
 <section class="card">
 <h2>Mis destinos</h2>
@@ -31,6 +31,21 @@ button,.btn{display:inline-block;padding:11px 14px;border:0;border-radius:8px;ba
 <div class="row"><button id="save">Guardar destino</button><button id="export" class="secondary">Exportar copia</button><button id="importBtn" class="secondary">Importar copia</button><input id="importFile" type="file" accept="application/json" hidden></div>
 <div id="status" role="status">Cargando almacenamiento...</div><div id="list"></div>
 </section>
+
+<section class="card">
+<h2>Planificador de recorridos</h2>
+<p class="muted">Ingresá el origen y el destino. Podés elegir un destino que ya tengas guardado.</p>
+<div class="grid">
+ <div><label for="routeFrom">Origen</label><input id="routeFrom" placeholder="Ej.: Baltasar Brum, Artigas"></div>
+ <div><label for="routeTo">Destino</label><input id="routeTo" placeholder="Ej.: Silo / acopio, Paysandú"></div>
+</div>
+<div class="grid">
+ <div><label for="savedRoute">Usar destino guardado</label><select id="savedRoute"><option value="">Elegir un destino guardado...</option></select></div>
+ <div><label for="routeDept">Departamento de destino</label><select id="routeDept"><option>Artigas</option><option>Salto</option><option>Paysandú</option><option>Tacuarembó</option><option>Durazno</option><option>Florida</option></select></div>
+</div>
+<div class="row"><button id="openRoute">Consultar recorrido</button></div>
+<div class="warning" style="margin-top:12px">IMPORTANTE: el mapa externo calcula recorridos para vehículos comunes, no para camiones pesados. Esta función sirve solamente para consultar una referencia visual. No confirma que el camino sea apto para un camión con zorra ni verifica puentes, peso, altura, ancho o estado del camino. Antes de circular, confirmar el recorrido con fuentes oficiales y el destino.</div>
+</section>
 <section class="card"><h2>Perfil del vehículo</h2><div class="grid">
 <div><b>Configuración</b><p>2 ejes + 3 ejes (5 total)</p></div><div><b>Ancho de referencia</b><p>2,60 m</p></div><div><b>Largo de referencia</b><p>20,00 m</p></div><div><b>Peso bruto de referencia</b><p>45.000 kg</p></div>
 </div><p class="muted">Referencias del proyecto; confirmar valores reales y documentación del vehículo.</p></section>
@@ -38,7 +53,7 @@ button,.btn{display:inline-block;padding:11px 14px;border:0;border-radius:8px;ba
 <a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/#map=7/-32.5/-56.0">Abrir mapa de Uruguay</a>
 <a class="btn secondary" target="_blank" rel="noopener" href="https://www.openstreetmap.org">OpenStreetMap</a>
 </div></section>
-<section class="card"><div class="warning">Esta versión guarda destinos y abre mapas. Todavía no calcula rutas aptas para camiones ni verifica restricciones oficiales. No usarla para elegir rutas reales.</div></section>
+<section class="card"><div class="warning">Esta versión guarda destinos y permite consultar recorridos de referencia. No calcula rutas aptas para camiones ni verifica restricciones oficiales. No usarla para elegir rutas reales.</div></section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -64,6 +79,13 @@ function persist(){
 }
 function render(){
  const list=$('list'); list.innerHTML='';
+ const saved=$('savedRoute');
+ if(saved){
+  const current=saved.value;
+  saved.innerHTML='<option value="">Elegir un destino guardado...</option>';
+  data.forEach((d,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=d.name+' — '+d.dept;saved.append(o);});
+  if(current!=='' && data[Number(current)]) saved.value=current;
+ }
  if(!data.length){list.innerHTML='<p class="muted">No hay destinos guardados todavía.</p>';return;}
  data.forEach((d,i)=>{
   const el=document.createElement('div');el.className='item';
@@ -98,7 +120,27 @@ $('importFile').onchange=async e=>{
  }catch(err){status('No se pudo importar: '+err.message,'bad');}
  e.target.value='';
 };
+
+$('savedRoute').onchange=()=>{
+ const i=$('savedRoute').value;
+ if(i!=='' && data[Number(i)]){
+  const d=data[Number(i)];
+  $('routeTo').value=d.ref+', '+d.dept+', Uruguay';
+  $('routeDept').value=d.dept;
+ }
+};
+$('openRoute').onclick=()=>{
+ const from=$('routeFrom').value.trim();
+ let to=$('routeTo').value.trim();
+ if(!to){status('Escribí el destino o elegí uno guardado.','bad');return;}
+ if(!from){status('Escribí el lugar de salida.','bad');return;}
+ if(!to.toLowerCase().includes('uruguay')) to += ', '+$('routeDept').value+', Uruguay';
+ const url='https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(from+', Uruguay')+'&destination='+encodeURIComponent(to)+'&travelmode=driving';
+ window.open(url,'_blank','noopener');
+ status('Se abrió un recorrido de referencia. Recordá que no está calculado para camiones.','bad');
+};
+
 readData();render();
-if(location.protocol==='http:' && (location.hostname==='localhost' || location.hostname==='127.0.0.1')) status('Almacenamiento local listo. Los destinos se guardarán en este navegador.','good');
-else status('Atención: abrí Truck GPS desde el archivo INICIAR_TRUCK_GPS.bat para usar el guardado persistente.','bad');
+if(location.protocol==='https:' || (location.protocol==='http:' && (location.hostname==='localhost' || location.hostname==='127.0.0.1'))) status('Truck GPS está funcionando. Los destinos se guardan en este navegador.','good');
+else status('Para guardar destinos, abrí Truck GPS desde su sitio publicado en GitHub Pages.','bad');
 </script></body></html>
