@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Truck GPS 3.3</title>
+<title>Truck GPS 3.4</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f1f5f9;color:#17202a}
 header{background:#172b4d;color:white;padding:20px}main{max-width:950px;margin:20px auto;padding:0 14px}
@@ -17,7 +17,7 @@ button,.btn{display:inline-block;padding:11px 14px;border:0;border-radius:8px;ba
 .good{background:#ecfdf3!important;color:#166534}.bad{background:#fef2f2!important;color:#991b1b}
 </style></head>
 <body>
-<header><h1>Truck GPS 3.3</h1><div>Destinos, rutas habituales e historial de viajes · Uruguay</div></header>
+<header><h1>Truck GPS 3.4</h1><div>Destinos, rutas habituales, historial y registro de cargas · Uruguay</div></header>
 <main>
 <section class="card">
 <h2>Mis destinos</h2>
@@ -74,6 +74,22 @@ button,.btn{display:inline-block;padding:11px 14px;border:0;border-radius:8px;ba
 <div id="tripList"></div>
 </section>
 
+<section class="card">
+<h2>Registro de cargas</h2>
+<p class="muted">Anotá cada carga y descarga para llevar un control. El peso es un dato de registro: verificá siempre la documentación y los límites legales antes de circular.</p>
+<div class="grid">
+ <div><label for="loadDate">Fecha</label><input id="loadDate" type="date"></div>
+ <div><label for="loadProduct">Producto</label><input id="loadProduct" list="loadProducts" placeholder="Ej.: Soja"><datalist id="loadProducts"><option value="Soja"><option value="Arroz"><option value="Cebada"><option value="Trigo"><option value="Maíz"><option value="Otro"></datalist></div>
+ <div><label for="loadWeight">Peso cargado (toneladas)</label><input id="loadWeight" type="number" min="0" step="0.01" placeholder="Ej.: 28.5"></div>
+ <div><label for="loadOrigin">Lugar de carga</label><input id="loadOrigin" placeholder="Ej.: Acopio, Paysandú"></div>
+ <div><label for="loadDestination">Lugar de descarga</label><input id="loadDestination" placeholder="Ej.: Molino, Salto"></div>
+</div>
+<label for="loadNotes">Observaciones (opcional)</label><textarea id="loadNotes" rows="2" placeholder="Detalles de la carga..."></textarea>
+<div class="row"><button id="saveLoad">Guardar carga</button><button id="exportLoads" class="secondary">Exportar cargas</button></div>
+<div id="loadStatus" role="status" class="muted" style="margin-top:8px">Todavía no hay cargas registradas.</div>
+<div id="loadList"></div>
+</section>
+
 <section class="card"><h2>Perfil del vehículo</h2><div class="grid">
 <div><b>Configuración</b><p>2 ejes + 3 ejes (5 total)</p></div><div><b>Ancho de referencia</b><p>2,60 m</p></div><div><b>Largo de referencia</b><p>20,00 m</p></div><div><b>Peso bruto de referencia</b><p>45.000 kg</p></div>
 </div><p class="muted">Referencias del proyecto; confirmar valores reales y documentación del vehículo.</p></section>
@@ -81,16 +97,19 @@ button,.btn{display:inline-block;padding:11px 14px;border:0;border-radius:8px;ba
 <a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/#map=7/-32.5/-56.0">Abrir mapa de Uruguay</a>
 <a class="btn secondary" target="_blank" rel="noopener" href="https://www.openstreetmap.org">OpenStreetMap</a>
 </div></section>
-<section class="card"><div class="warning">Esta versión guarda destinos, rutas habituales e historial de viajes, y permite consultar recorridos de referencia. No calcula rutas aptas para camiones ni verifica restricciones oficiales. No usarla para elegir rutas reales.</div></section>
+<section class="card"><div class="warning">Esta versión guarda destinos, rutas habituales, historial de viajes y registros de cargas, y permite consultar recorridos de referencia. No calcula rutas aptas para camiones ni verifica restricciones oficiales. No usarla para elegir rutas reales.</div></section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 const KEY='truckgps_destinations_v30';
 const ROUTES_KEY='truckgps_routes_v32';
 const TRIPS_KEY='truckgps_trips_v33';
+const LOADS_KEY='truckgps_loads_v34';
 let data=[];
 let habits=[];
 let trips=[];
+let loads=[];
+$('loadDate').value=new Date().toISOString().slice(0,10);
 $('tripDate').value=new Date().toISOString().slice(0,10);
 function status(msg,kind=''){ $('status').textContent=msg; $('status').className=kind; }
 function readHabits(){
@@ -174,6 +193,45 @@ $('exportTrips').onclick=()=>{
  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 
+
+function readLoads(){
+ try { const raw=localStorage.getItem(LOADS_KEY); const parsed=raw?JSON.parse(raw):[]; loads=Array.isArray(parsed)?parsed:[]; }
+ catch(e){ loads=[]; $('loadStatus').textContent='No se pudieron leer las cargas: '+e.message; }
+}
+function saveLoads(){
+ try { localStorage.setItem(LOADS_KEY,JSON.stringify(loads)); return true; }
+ catch(e){ $('loadStatus').textContent='No se pudo guardar la carga: '+e.message; return false; }
+}
+function renderLoads(){
+ const list=$('loadList'); list.innerHTML='';
+ if(!loads.length){ $('loadStatus').textContent='Todavía no hay cargas registradas.'; return; }
+ $('loadStatus').textContent='Cargas registradas: '+loads.length;
+ loads.forEach((c,i)=>{
+  const el=document.createElement('div'); el.className='item';
+  const info=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small');
+  b.textContent=c.date+' · '+c.product+' · '+c.weight+' t';
+  small.textContent='Carga: '+c.origin+' → Descarga: '+c.destination+(c.notes?' · '+c.notes:'');
+  info.append(b,small);
+  const del=document.createElement('button'); del.textContent='Eliminar'; del.className='danger';
+  del.onclick=()=>{ if(confirm('¿Eliminar este registro de carga?')){ loads.splice(i,1); if(saveLoads()) renderLoads(); } };
+  el.append(info,del); list.append(el);
+ });
+}
+$('saveLoad').onclick=()=>{
+ const date=$('loadDate').value,product=$('loadProduct').value.trim(),weight=$('loadWeight').value,origin=$('loadOrigin').value.trim(),destination=$('loadDestination').value.trim(),notes=$('loadNotes').value.trim();
+ if(!date||!product||!weight||Number(weight)<=0||!origin||!destination){ $('loadStatus').textContent='Completá fecha, producto, peso mayor que cero, lugar de carga y descarga.'; return; }
+ loads.unshift({date,product,weight:Number(weight),origin,destination,notes});
+ if(saveLoads()){
+  $('loadProduct').value=''; $('loadWeight').value=''; $('loadOrigin').value=''; $('loadDestination').value=''; $('loadNotes').value='';
+  renderLoads(); $('loadStatus').textContent='¡Carga guardada correctamente!';
+ }
+};
+$('exportLoads').onclick=()=>{
+ const blob=new Blob([JSON.stringify(loads,null,2)],{type:'application/json'});
+ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='truck-gps-registro-cargas.json'; a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+
 function readData(){
  try {
   const raw=localStorage.getItem(KEY);
@@ -253,7 +311,7 @@ $('openRoute').onclick=()=>{
  status('Se abrió un recorrido de referencia. Recordá que no está calculado para camiones.','bad');
 };
 
-readData();render();readHabits();renderHabits();readTrips();renderTrips();
+readData();render();readHabits();renderHabits();readTrips();renderTrips();readLoads();renderLoads();
 if(location.protocol==='https:' || (location.protocol==='http:' && (location.hostname==='localhost' || location.hostname==='127.0.0.1'))) status('Truck GPS está funcionando. Los destinos se guardan en este navegador.','good');
 else status('Para guardar destinos, abrí Truck GPS desde su sitio publicado en GitHub Pages.','bad');
 </script></body></html>
