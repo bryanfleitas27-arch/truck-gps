@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Truck GPS 3.2</title>
+<title>Truck GPS 3.3</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f1f5f9;color:#17202a}
 header{background:#172b4d;color:white;padding:20px}main{max-width:950px;margin:20px auto;padding:0 14px}
@@ -17,7 +17,7 @@ button,.btn{display:inline-block;padding:11px 14px;border:0;border-radius:8px;ba
 .good{background:#ecfdf3!important;color:#166534}.bad{background:#fef2f2!important;color:#991b1b}
 </style></head>
 <body>
-<header><h1>Truck GPS 3.2</h1><div>Destinos y rutas habituales · Uruguay</div></header>
+<header><h1>Truck GPS 3.3</h1><div>Destinos, rutas habituales e historial de viajes · Uruguay</div></header>
 <main>
 <section class="card">
 <h2>Mis destinos</h2>
@@ -59,6 +59,21 @@ button,.btn{display:inline-block;padding:11px 14px;border:0;border-radius:8px;ba
 <div id="habitStatus" role="status" class="muted" style="margin-top:8px">Todavía no hay rutas habituales guardadas.</div>
 <div id="habitList"></div>
 </section>
+
+<section class="card">
+<h2>Historial de viajes</h2>
+<p class="muted">Registrá los viajes cuando hayan terminado. El historial queda guardado en este navegador y permite consultar los viajes anteriores.</p>
+<div class="grid">
+ <div><label for="tripDate">Fecha del viaje</label><input id="tripDate" type="date"></div>
+ <div><label for="tripFrom">Origen</label><input id="tripFrom" placeholder="Ej.: Paysandú, Uruguay"></div>
+ <div><label for="tripTo">Destino</label><input id="tripTo" placeholder="Ej.: Silo, Salto, Uruguay"></div>
+ <div><label for="tripCargo">Tipo de carga</label><input id="tripCargo" list="cargoOptions" placeholder="Ej.: Soja"><datalist id="cargoOptions"><option value="Soja"><option value="Arroz"><option value="Cebada"><option value="Trigo"><option value="Maíz"><option value="Otro"></datalist></div>
+</div>
+<div class="row"><button id="saveTrip">Registrar viaje terminado</button><button id="exportTrips" class="secondary">Exportar historial</button></div>
+<div id="tripStatus" role="status" class="muted" style="margin-top:8px">Todavía no hay viajes registrados.</div>
+<div id="tripList"></div>
+</section>
+
 <section class="card"><h2>Perfil del vehículo</h2><div class="grid">
 <div><b>Configuración</b><p>2 ejes + 3 ejes (5 total)</p></div><div><b>Ancho de referencia</b><p>2,60 m</p></div><div><b>Largo de referencia</b><p>20,00 m</p></div><div><b>Peso bruto de referencia</b><p>45.000 kg</p></div>
 </div><p class="muted">Referencias del proyecto; confirmar valores reales y documentación del vehículo.</p></section>
@@ -66,14 +81,17 @@ button,.btn{display:inline-block;padding:11px 14px;border:0;border-radius:8px;ba
 <a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/#map=7/-32.5/-56.0">Abrir mapa de Uruguay</a>
 <a class="btn secondary" target="_blank" rel="noopener" href="https://www.openstreetmap.org">OpenStreetMap</a>
 </div></section>
-<section class="card"><div class="warning">Esta versión guarda destinos y rutas habituales, y permite consultar recorridos de referencia. No calcula rutas aptas para camiones ni verifica restricciones oficiales. No usarla para elegir rutas reales.</div></section>
+<section class="card"><div class="warning">Esta versión guarda destinos, rutas habituales e historial de viajes, y permite consultar recorridos de referencia. No calcula rutas aptas para camiones ni verifica restricciones oficiales. No usarla para elegir rutas reales.</div></section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 const KEY='truckgps_destinations_v30';
 const ROUTES_KEY='truckgps_routes_v32';
+const TRIPS_KEY='truckgps_trips_v33';
 let data=[];
 let habits=[];
+let trips=[];
+$('tripDate').value=new Date().toISOString().slice(0,10);
 function status(msg,kind=''){ $('status').textContent=msg; $('status').className=kind; }
 function readHabits(){
  try { const raw=localStorage.getItem(ROUTES_KEY); const parsed=raw?JSON.parse(raw):[]; habits=Array.isArray(parsed)?parsed:[]; }
@@ -109,6 +127,51 @@ $('saveHabit').onclick=()=>{
  if(!name||!from||!to){ $('habitStatus').textContent='Completá el nombre, el origen y el destino.'; return; }
  habits.push({name,from,to});
  if(saveHabits()){ $('habitName').value=''; $('habitFrom').value=''; $('habitTo').value=''; renderHabits(); }
+};
+
+
+function readTrips(){
+ try {
+  const raw=localStorage.getItem(TRIPS_KEY);
+  const parsed=raw?JSON.parse(raw):[];
+  trips=Array.isArray(parsed)?parsed:[];
+ } catch(e) { trips=[]; $('tripStatus').textContent='No se pudo leer el historial: '+e.message; }
+}
+function saveTrips(){
+ try { localStorage.setItem(TRIPS_KEY,JSON.stringify(trips)); return true; }
+ catch(e) { $('tripStatus').textContent='No se pudo guardar el viaje: '+e.message; return false; }
+}
+function renderTrips(){
+ const list=$('tripList'); list.innerHTML='';
+ if(!trips.length){ $('tripStatus').textContent='Todavía no hay viajes registrados.'; return; }
+ $('tripStatus').textContent='Viajes registrados: '+trips.length;
+ trips.forEach((t,i)=>{
+  const el=document.createElement('div'); el.className='item';
+  const info=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small');
+  b.textContent=t.date+' · '+t.from+' → '+t.to;
+  small.textContent='Carga: '+(t.cargo||'No especificada');
+  info.append(b,small);
+  const actions=document.createElement('div'); actions.className='row';
+  const again=document.createElement('button'); again.textContent='Repetir recorrido'; again.className='secondary';
+  again.onclick=()=>{ $('routeFrom').value=t.from; $('routeTo').value=t.to; window.scrollTo({top:$('routeFrom').getBoundingClientRect().top+window.scrollY-20,behavior:'smooth'}); };
+  const del=document.createElement('button'); del.textContent='Eliminar'; del.className='danger';
+  del.onclick=()=>{ if(confirm('¿Eliminar este viaje del historial?')){ trips.splice(i,1); if(saveTrips()) renderTrips(); } };
+  actions.append(again,del); el.append(info,actions); list.append(el);
+ });
+}
+$('saveTrip').onclick=()=>{
+ const date=$('tripDate').value,from=$('tripFrom').value.trim(),to=$('tripTo').value.trim(),cargo=$('tripCargo').value.trim();
+ if(!date||!from||!to){ $('tripStatus').textContent='Completá la fecha, el origen y el destino.'; return; }
+ trips.unshift({date,from,to,cargo});
+ if(saveTrips()){
+  $('tripFrom').value=''; $('tripTo').value=''; $('tripCargo').value='';
+  renderTrips(); $('tripStatus').textContent='¡Viaje registrado correctamente!';
+ }
+};
+$('exportTrips').onclick=()=>{
+ const blob=new Blob([JSON.stringify(trips,null,2)],{type:'application/json'});
+ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='truck-gps-historial-viajes.json'; a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 
 function readData(){
@@ -190,7 +253,7 @@ $('openRoute').onclick=()=>{
  status('Se abrió un recorrido de referencia. Recordá que no está calculado para camiones.','bad');
 };
 
-readData();render();readHabits();renderHabits();
+readData();render();readHabits();renderHabits();readTrips();renderTrips();
 if(location.protocol==='https:' || (location.protocol==='http:' && (location.hostname==='localhost' || location.hostname==='127.0.0.1'))) status('Truck GPS está funcionando. Los destinos se guardan en este navegador.','good');
 else status('Para guardar destinos, abrí Truck GPS desde su sitio publicado en GitHub Pages.','bad');
 </script></body></html>
