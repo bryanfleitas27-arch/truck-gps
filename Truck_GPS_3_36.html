@@ -1,0 +1,1947 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Truck GPS 3.36</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f1f5f9;color:#17202a}
+header{background:#172b4d;color:white;padding:20px}
+#roadMap{height:520px;width:100%;border-radius:10px;border:1px solid #cbd5e1;background:#e2e8f0}
+.map-status{font-size:14px;margin-top:10px;padding:10px;border-radius:8px;background:#f1f5f9}
+.map-actions{margin:10px 0}main{max-width:950px;margin:20px auto;padding:0 14px}
+.card{background:white;border-radius:12px;padding:18px;margin-bottom:15px;box-shadow:0 2px 12px #0001}
+h2{font-size:18px;margin:0 0 12px}.muted{font-size:14px;line-height:1.5;color:#475569}
+label{font-size:13px;font-weight:bold}input,select{width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px;margin:5px 0 10px}
+button,.btn{display:inline-block;padding:11px 14px;border:0;border-radius:8px;background:#1769aa;color:white;text-decoration:none;font-size:14px;cursor:pointer}
+.secondary{background:#334155}.danger{background:#b42318}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.item{border:1px solid #e2e8f0;border-radius:9px;padding:12px;margin-top:9px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.item small{display:block;color:#64748b;margin-top:3px}#status{font-size:14px;margin-top:10px;padding:10px;border-radius:8px;background:#f1f5f9}
+.warning{background:#fff7ed;padding:12px;border-left:4px solid #ea580c;border-radius:7px;font-size:14px;line-height:1.5}
+.good{background:#ecfdf3!important;color:#166534}.bad{background:#fef2f2!important;color:#991b1b}
+
+.restriction-pin-help{font-size:13px;color:#475569;margin:8px 0}
+.restriction-item{border:1px solid #e2e8f0;border-radius:9px;padding:12px;margin-top:9px}
+.restriction-item b{display:block;margin-bottom:4px}
+.restriction-item small{display:block;color:#64748b;line-height:1.5}
+.status-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+details summary{cursor:pointer;list-style:none;font-size:16px}details summary::-webkit-details-marker{display:none}.details-content{margin-top:12px}#savedDestinations summary .muted{font-size:13px}</style></head>
+<body>
+<header><h1>Truck GPS 3.36</h1><div>Caminos y restricciones para camiones · Uruguay</div></header>
+<main>
+<details class="card" id="savedDestinations">
+<summary><strong>Destinos guardados</strong> <span class="muted">— abrir para administrar lugares frecuentes</span></summary>
+<div class="details-content">
+<p class="muted">Agregá lugares habituales. Los destinos se guardan en este navegador mientras abras Truck GPS desde el acceso indicado.</p>
+<div class="grid">
+<div><label for="name">Nombre del lugar</label><input id="name" placeholder="Ej.: Silo del Norte"></div>
+<div><label for="type">Tipo</label><select id="type"><option>Silo / acopio</option><option>Arrocera / molino</option><option>Chacra / campo</option><option>Otro</option></select></div>
+<div><label for="dept">Departamento</label><select id="dept"><option>Artigas</option><option>Salto</option><option>Paysandú</option><option>Tacuarembó</option><option>Durazno</option><option>Florida</option></select></div>
+</div>
+<label for="ref">Dirección o referencia</label><input id="ref" placeholder="Ej.: Ruta 3 km 370, cerca de Paysandú">
+<div class="row"><button id="save">Guardar destino</button><button id="export" class="secondary">Exportar copia</button><button id="importBtn" class="secondary">Importar copia</button><input id="importFile" type="file" accept="application/json" hidden></div>
+<div id="status" role="status">Cargando almacenamiento...</div><div id="list"></div>
+</div>
+</details>
+
+<section class="card">
+<h2>Planificador de recorridos para tránsito pesado</h2>
+<p class="muted">Ingresá el origen y el destino. Podés elegir un destino guardado.</p>
+<div class="grid">
+ <div><label for="routeFrom">Origen</label><input id="routeFrom" placeholder="Ej.: Baltasar Brum, Artigas"></div>
+ <div><label for="routeTo">Destino</label><input id="routeTo" placeholder="Ej.: Silo / acopio, Paysandú"></div>
+</div>
+<div class="grid">
+ <div><label for="savedRoute">Usar destino guardado</label><select id="savedRoute"><option value="">Elegir un destino guardado...</option></select></div>
+</div>
+<div class="row"><button id="calculateMtopRoute">Calcular recorrido experimental con MTOP</button></div>
+<div id="mtopRouteResult" class="warning" role="status" style="margin-top:10px">Cargá primero los caminos del MTOP. El cálculo experimental solo seguirá la geometría disponible y no verifica restricciones para camiones.</div>
+<div id="routeBridgeAlerts" class="warning" role="status" style="margin-top:10px">Los puentes del MTOP se comprobarán cuando cargues esa capa y calcules un recorrido.</div>
+<div id="routeWorksAlerts" class="warning" role="status" style="margin-top:10px">Las obras del MTOP se comprobarán cuando cargues esa capa y calcules un recorrido.</div>
+<div id="routeMilepostAlerts" class="warning" role="status" style="margin-top:10px">Los mojones kilométricos del MTOP se comprobarán cuando cargues esa capa y calcules un recorrido.</div>
+<div id="routeRestrictionAlerts" class="warning" role="status" style="margin-top:10px">Las restricciones guardadas se revisarán cuando calcules un recorrido.</div>
+<details class="card" style="margin:14px 0 0;padding:14px;border:1px solid #cbd5e1;box-shadow:none">
+<summary><strong>Comprobaciones manuales del recorrido</strong> <span class="muted">— opcional</span></summary>
+<div class="details-content">
+ <p class="muted">Registrá lo que ya se pudo comprobar del recorrido. Si un dato es desconocido, queda pendiente: el sistema nunca lo marcará como apto automáticamente.</p>
+ <div class="grid">
+  <div><label for="checkBridges">Puentes: límite de peso comprobado</label><select id="checkBridges"><option value="unknown">Sin verificar</option><option value="yes">Comprobado para este vehículo</option><option value="no">Restricción incompatible</option></select></div>
+  <div><label for="checkHeight">Altura libre del recorrido</label><select id="checkHeight"><option value="unknown">Sin verificar</option><option value="yes">Comprobada y suficiente</option><option value="no">Altura insuficiente</option></select></div>
+  <div><label for="checkWidth">Ancho y largo permitidos</label><select id="checkWidth"><option value="unknown">Sin verificar</option><option value="yes">Comprobados para este vehículo</option><option value="no">Restricción incompatible</option></select></div>
+  <div><label for="checkRoad">Estado y tipo de camino</label><select id="checkRoad"><option value="unknown">Sin verificar</option><option value="yes">Comprobado para el vehículo y condiciones actuales</option><option value="no">Tramo no adecuado</option></select></div>
+  <div><label for="checkWorks">Obras y cortes vigentes</label><select id="checkWorks"><option value="unknown">Sin verificar</option><option value="yes">Consultados; sin impedimentos conocidos</option><option value="no">Hay corte o restricción</option></select></div>
+  <div><label for="checkPermission">Circulación de tránsito pesado</label><select id="checkPermission"><option value="unknown">Sin verificar</option><option value="yes">Autorización/restricciones comprobadas</option><option value="no">No permitido</option></select></div>
+ </div>
+ <label for="checkSource">Fuente, fecha o referencia de la comprobación</label><input id="checkSource" placeholder="Ej.: MTOP, organismo responsable, consulta del día...">
+ <div class="row"><button id="evaluateRoute">Evaluar comprobaciones</button><button id="resetChecks" class="secondary">Limpiar controles</button></div>
+ <div id="routeAssessment" class="warning" role="status" style="margin-top:10px">Estado: recorrido sin verificar. Completá los controles antes de considerar el viaje.</div>
+</div>
+</details>
+</section>
+
+
+
+
+
+
+
+<section class="card" style="padding:14px">
+<h2>Vehículo de referencia</h2>
+<p style="margin:0">Proyecto: <strong>2 + 3 ejes</strong> · ancho <strong>2,60 m</strong> · largo <strong>20,00 m</strong> · peso bruto de referencia <strong>45.000 kg</strong>.</p>
+<p class="muted" style="margin-bottom:8px">Son valores de referencia del proyecto, no una ficha técnica confirmada.</p>
+<details id="vehicleMeasurements">
+ <summary><strong>Comparar restricciones con este vehículo</strong></summary>
+ <div class="details-content">
+  <p class="muted">Ingresá las medidas reales del vehículo como circula en este viaje. Si no conocés un dato, dejalo vacío: Truck GPS no supondrá ningún valor.</p>
+  <div class="grid">
+   <div><label for="vehiclePbt">Peso bruto actual (toneladas)</label><input id="vehiclePbt" type="text" inputmode="decimal" placeholder="Ej.: 42,5"></div>
+   <div><label for="vehicleHeight">Altura total cargado (metros)</label><input id="vehicleHeight" type="text" inputmode="decimal" placeholder="Ej.: 4,10"></div>
+   <div><label for="vehicleWidth">Ancho total (metros)</label><input id="vehicleWidth" type="text" inputmode="decimal" placeholder="Ej.: 2,60"></div>
+   <div><label for="vehicleLength">Largo total (metros)</label><input id="vehicleLength" type="text" inputmode="decimal" placeholder="Ej.: 20,00"></div>
+  </div>
+  <div id="vehicleComparisonStatus" class="map-status">Completá los valores que conozcas. Se usan solo para comparar restricciones manuales cercanas a la ruta.</div>
+  <div id="vehicleRegulatoryCheck" class="warning" role="status" style="margin-top:10px">Chequeo orientativo de dimensiones y peso: ingresá las medidas reales del conjunto para compararlas con las referencias publicadas por el MTOP.</div>
+  <details id="mtopLegalReference" style="margin-top:12px">
+   <summary><strong>Referencias generales del MTOP para camión con remolque 2+3</strong></summary>
+   <div class="details-content">
+    <p><strong>Esquema de referencia C11–R12 del cuadro del MTOP:</strong></p>
+    <ul>
+     <li>Peso bruto total de referencia: <strong>45 t</strong>.</li>
+     <li>Distribución que muestra el esquema: <strong>6 / 10,5 / 10,5 / 18 t</strong> por eje o grupo indicado en el diagrama.</li>
+     <li>Largo máximo del conjunto camión con remolque: <strong>20,00 m</strong>.</li>
+     <li>Ancho máximo general: <strong>2,60 m</strong>.</li>
+     <li>Altura general de referencia: <strong>4,10 m</strong>. Hasta <strong>4,30 m</strong> solo en los corredores establecidos por la regulación.</li>
+    </ul>
+    <p class="muted">Estos valores son referencias normativas generales, no la ficha ni la autorización del camión de tu padre. El peso autorizado real debe respetar el menor límite aplicable entre neumáticos, fabricante, normativa, configuración efectiva y permisos. Los límites particulares de puentes o tramos pueden ser menores.</p>
+    <p class="muted">Fuentes: <a href="https://www.gub.uy/ministerio-transporte-obras-publicas/sites/ministerio-transporte-obras-publicas/files/documentos/publicaciones/Dimensiones%20y%20Pesos%20M%C3%A1ximos%20de%20Veh%C3%ADculos%20de%20Transporte.pdf" target="_blank" rel="noopener">dimensiones y pesos máximos del MTOP</a> · <a href="https://www.gub.uy/ministerio-transporte-obras-publicas/institucional/normativa/resolucion-n-8022-vehiculos-considerados-cargas-especiales" target="_blank" rel="noopener">Resolución 8/022 — cargas especiales</a> · <a href="https://www.gub.uy/ministerio-transporte-obras-publicas/sites/ministerio-transporte-obras-publicas/files/2021-11/COMUNICADO%20ASIGNACION%20PESOS-15112021130119.pdf" target="_blank" rel="noopener">criterios de asignación de pesos por eje y grupo</a>.</p>
+   </div>
+  </details>
+  <p class="muted">Los pesos por eje o grupo todavía no se comparan automáticamente: hace falta conocer la distribución real de carga y la configuración exacta de los grupos. Los valores se mantienen mientras esta pestaña siga abierta.</p>
+ </div>
+</details>
+</section>
+<section class="card"><h2>Mapa de Uruguay y caminería nacional del MTOP</h2>
+<p class="muted">El mapa base usa OpenStreetMap. El botón consulta la capa de Caminería Nacional publicada por el MTOP y dibuja sus geometrías cuando el servicio responde correctamente.</p>
+<div class="row map-actions"><button id="loadMtopRoads">Cargar caminos del MTOP</button></div>
+<div id="roadMap" aria-label="Mapa de Uruguay con caminería nacional"></div>
+<div id="mtopStatus" class="map-status" role="status">Preparando el mapa. Tocá “Cargar caminos del MTOP” para consultar la red vial.</div>
+<div class="row map-actions" style="margin-top:10px">
+ <button id="loadMtopBridges" type="button">Cargar puentes carreteros del MTOP</button>
+</div>
+<div id="mtopBridgesStatus" class="map-status" role="status">Los puentes todavía no están cargados.</div>
+<div class="row map-actions" style="margin-top:10px">
+ <button id="loadMtopWorks" type="button">Cargar obras en rutas del MTOP</button>
+</div>
+<div id="mtopWorksStatus" class="map-status" role="status">Las obras en rutas todavía no están cargadas.</div>
+<div class="row map-actions" style="margin-top:10px">
+ <button id="loadMtopMileposts" type="button">Cargar mojones kilométricos del MTOP</button>
+</div>
+<div id="mtopMilepostsStatus" class="map-status" role="status">Los mojones kilométricos todavía no están cargados.</div>
+<div class="row map-actions" style="margin-top:10px">
+ <button id="loadMtopSegmentedRoads" type="button">Cargar rutas y segmentación del MTOP</button>
+</div>
+<div id="mtopSegmentedRoadsStatus" class="map-status" role="status">La capa de rutas segmentadas todavía no está cargada.</div>
+<div class="row map-actions" style="margin-top:10px;align-items:end">
+ <div style="flex:1;min-width:150px">
+  <label for="searchMtopRouteNumber">Buscar número de ruta</label>
+  <input id="searchMtopRouteNumber" type="number" min="1" step="1" placeholder="Ej.: 14">
+ </div>
+ <button id="searchMtopRouteButton" type="button">Buscar ruta</button>
+ <button id="clearMtopRouteSearch" class="secondary" type="button">Limpiar</button>
+</div>
+<div id="searchMtopRouteStatus" class="map-status" role="status">Cargá primero las rutas segmentadas del MTOP y después buscá un número.</div>
+
+
+<div class="warning" style="margin-top:10px">Las rutas segmentadas y los mojones comparten el identificador nom_sd. Esto ayuda a ubicar rutas y progresivas, pero no informa por sí solo límites de peso ni altura libre.</div>
+</section>
+
+<section class="card" id="restrictionRegister">
+<h2>Registro de restricciones y alertas</h2>
+<p class="muted">Guardá límites confirmados de puentes y restricciones de caminos. Podés elegir el lugar en el mapa o abrir un puente violeta del MTOP y tocar «Registrar restricción de este puente». Ingresá valores solo cuando tengas una fuente confirmada.</p>
+<div class="grid">
+ <div><label for="restrictionType">Tipo de dato</label><select id="restrictionType">
+  <option>Puente – límite de peso</option><option>Altura máxima</option><option>Ancho máximo</option><option>Largo máximo</option><option>Corte u obra</option><option>Restricción de circulación</option><option>Camino en mal estado</option><option>Otro</option>
+ </select></div>
+ <div><label for="restrictionStatus">Estado del dato</label><select id="restrictionStatus">
+  <option value="pending">Pendiente de verificar</option><option value="reported">Restricción reportada / confirmada en la fuente</option><option value="historical">Dato histórico o no vigente</option>
+ </select></div>
+ <div><label for="restrictionDate">Fecha de consulta</label><input id="restrictionDate" type="date"></div>
+</div>
+<div class="grid">
+ <div>
+  <label for="restrictionMetric">Tipo de límite</label>
+  <select id="restrictionMetric">
+   <option value="">Sin valor numérico</option>
+   <option value="pbt">Peso bruto total máximo</option>
+   <option value="axle">Peso máximo por eje</option>
+   <option value="group">Peso máximo por grupo de ejes</option>
+   <option value="height">Altura máxima del vehículo</option>
+   <option value="width">Ancho máximo del vehículo</option>
+   <option value="length">Largo máximo del vehículo</option>
+   <option value="noTransit">Prohibición de circulación</option>
+  </select>
+ </div>
+ <div id="restrictionValueWrap" hidden>
+  <label id="restrictionValueLabel" for="restrictionValue">Valor del límite</label>
+  <input id="restrictionValue" type="number" min="0.01" step="0.01" placeholder="Ingresá el valor publicado">
+ </div>
+ <div>
+  <label for="restrictionValidUntil">Vigencia hasta (opcional)</label>
+  <input id="restrictionValidUntil" type="date">
+ </div>
+</div>
+<label for="restrictionRoad">Ruta, camino o referencia</label><input id="restrictionRoad" placeholder="Ej.: Ruta 3, km aproximado 370">
+<label for="restrictionDescription">Detalle</label><input id="restrictionDescription" placeholder="Ej.: altura informada, límite indicado, obra o corte">
+<label for="restrictionSource">Fuente del dato</label><input id="restrictionSource" placeholder="Ej.: MTOP, intendencia, cartel observado, enlace o teléfono">
+<p class="muted" style="margin-top:6px">Referencias oficiales: <a href="https://www.gub.uy/ministerio-transporte-obras-publicas/institucional/normativa/resolucion-n-42021-limites-peso-para-vehiculos-circulan-rutas-nacionales" target="_blank" rel="noopener">límites de peso por ejes</a> · <a href="https://www.gub.uy/ministerio-transporte-obras-publicas/institucional/normativa/resolucion-n-8022-vehiculos-considerados-cargas-especiales" target="_blank" rel="noopener">cargas especiales</a> · <a href="https://www.gub.uy/ministerio-transporte-obras-publicas/comunicacion/noticias/tecnologia-avanzada-alerta-conductores-para-proteger-estructuras-viales" target="_blank" rel="noopener">altura y protección de estructuras</a>.</p>
+<div class="row">
+ <button id="pickRestrictionLocation" class="secondary" type="button">Elegir ubicación en el mapa</button>
+ <button id="saveRestriction" type="button">Guardar registro</button>
+ <button id="exportRestrictions" class="secondary" type="button">Exportar registros</button>
+ <button id="importRestrictionsBtn" class="secondary" type="button">Importar registros</button>
+ <input id="importRestrictionsFile" type="file" accept="application/json" hidden>
+</div>
+<div id="restrictionLocationStatus" class="restriction-pin-help">Ubicación: todavía no seleccionada.</div>
+<div id="restrictionStatusMessage" class="map-status" role="status">No hay registros cargados.</div>
+<div id="restrictionList"></div>
+<div class="warning" style="margin-top:12px">Los valores registrados se muestran en las alertas, pero no se comparan automáticamente con el peso real por eje ni con las medidas cargadas del vehículo. Confirmá configuración, documentación, vigencia y fuente oficial. La ausencia de alertas no significa que el camino esté libre de restricciones.</div>
+</section>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+const $=id=>document.getElementById(id);
+const KEY='truckgps_destinations_v30';
+
+// Mapa de referencia: dibuja la capa WFS del MTOP, sin calcular rutas.
+let roadMap=null;
+let mtopRoadLayer=null;
+let mtopWmsLayer=null;
+let mtopGeoJSON=null;
+let mtopCalculatedRoute=null;
+let mtopRouteMarkers=null;
+let mtopBridgesLayer=null;
+let mtopBridgesWmsLayer=null;
+let mtopBridgesGeoJSON=null;
+let mtopWorksLayer=null;
+let mtopWorksGeoJSON=null;
+let mtopMilepostsLayer=null;
+let mtopMilepostsGeoJSON=null;
+let mtopSegmentedRoadsLayer=null;
+let mtopRouteSearchLayer=null;
+let mtopSegmentedRoadsGeoJSON=null;
+let mtopSegmentedRoadsBySegment=new Map();
+const MTOP_SEGMENTED_ROADS_WFS_URL='https://geoservicios.mtop.gub.uy/geoserver/rutas_SD/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=rutas_SD%3Auylcami1g_sd&outputFormat=application%2Fjson&srsName=EPSG%3A4326&maxFeatures=15000';
+const MTOP_MILEPOSTS_WFS_URL='https://geoservicios.mtop.gub.uy/geoserver/rutas_SD/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=rutas_SD%3Amojones_sd&outputFormat=application%2Fjson&srsName=EPSG%3A4326&maxFeatures=20000';
+const MTOP_WORKS_WFS_URL='https://geoservicios.mtop.gub.uy/geoserver/inf_tte_obras/v_obras_camineria/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=v_obras_camineria&outputFormat=application%2Fjson&srsName=EPSG%3A4326';
+const MTOP_BRIDGES_WFS_URL='https://geoservicios.mtop.gub.uy/geoserver/inf_tte_ttelog_terrestre/puentes_carreteros/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=puentes_carreteros&outputFormat=application%2Fjson&srsName=EPSG%3A4326';
+const RESTRICTIONS_KEY='truckgps_restrictions_v314';
+let restrictions=[];
+let restrictionLayer=null;
+let restrictionPickActive=false;
+let selectedRestrictionLocation=null;
+let selectedBridgeReference=null;
+let restrictionMarkerById=new Map();
+const MTOP_WFS_URL='https://geoservicios.mtop.gub.uy/geoserver/inf_tte_ttelog_terrestre/v_camineria_nacional/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=v_camineria_nacional&outputFormat=application%2Fjson&srsName=EPSG%3A4326';
+function setMtopMilepostsStatus(message,kind=''){
+ const el=$('mtopMilepostsStatus');
+ if(!el)return;
+ el.textContent=message;
+ el.className='map-status '+kind;
+}
+function setMtopRouteSearchStatus(message,kind=''){
+ const el=$('searchMtopRouteStatus');
+ if(!el)return;
+ el.textContent=message;
+ el.className='map-status '+kind;
+}
+function clearMtopRouteSearch(){
+ if(mtopRouteSearchLayer&&roadMap){
+  roadMap.removeLayer(mtopRouteSearchLayer);
+  mtopRouteSearchLayer=null;
+ }
+ setMtopRouteSearchStatus('Búsqueda limpiada. Las rutas del MTOP siguen cargadas.');
+}
+function searchMtopRouteByNumber(){
+ const input=$('searchMtopRouteNumber');
+ const raw=String(input.value||'').trim();
+ if(!raw){
+  setMtopRouteSearchStatus('Escribí un número de ruta, por ejemplo 14.','bad');
+  return;
+ }
+ if(!mtopSegmentedRoadsGeoJSON||!Array.isArray(mtopSegmentedRoadsGeoJSON.features)){
+  setMtopRouteSearchStatus('Primero tocá «Cargar rutas y segmentación del MTOP» y esperá que termine.','bad');
+  return;
+ }
+ const wanted=raw.replace(',', '.');
+ const matches=mtopSegmentedRoadsGeoJSON.features.filter(feature=>{
+  const value=feature&&feature.properties?feature.properties.numero:null;
+  if(value===null||value===undefined)return false;
+  return String(value).trim().replace(',', '.')===wanted;
+ });
+ if(mtopRouteSearchLayer&&roadMap){
+  roadMap.removeLayer(mtopRouteSearchLayer);
+  mtopRouteSearchLayer=null;
+ }
+ if(!matches.length){
+  setMtopRouteSearchStatus('No se encontraron tramos con número de ruta '+raw+'. Revisá que las rutas del MTOP estén cargadas y probá nuevamente.','bad');
+  return;
+ }
+ const collection={type:'FeatureCollection',features:matches};
+ mtopRouteSearchLayer=L.geoJSON(collection,{
+  style:()=>({color:'#dc2626',weight:7,opacity:1}),
+  pointToLayer:(feature,latlng)=>L.circleMarker(latlng,{
+   radius:7,color:'#991b1b',weight:2,fillColor:'#f87171',fillOpacity:1
+  }),
+  onEachFeature:(feature,layer)=>layer.bindPopup(segmentedRoadPopup(feature))
+ }).addTo(roadMap);
+ const bounds=mtopRouteSearchLayer.getBounds();
+ if(bounds.isValid())roadMap.fitBounds(bounds,{padding:[24,24]});
+ const departments=[...new Set(matches.map(feature=>String(feature.properties?.depto1||'').trim()).filter(Boolean))];
+ const names=[...new Set(matches.map(feature=>String(feature.properties?.nombre||'').trim()).filter(Boolean))];
+ let summary='Ruta '+raw+': '+matches.length.toLocaleString('es-UY')+' tramo(s) resaltado(s) en rojo.';
+ if(departments.length)summary+=' Departamentos: '+departments.join(', ')+'.';
+ if(names.length)summary+=' Nombre(s): '+names.slice(0,4).join(' / ')+'.';
+ summary+=' Tocá una línea roja para ver sus datos.';
+ setMtopRouteSearchStatus(summary,'good');
+}
+
+function setMtopSegmentedRoadsStatus(message,kind=''){
+ const el=$('mtopSegmentedRoadsStatus');
+ if(!el)return;
+ el.textContent=message;
+ el.className='map-status '+kind;
+}
+function normalizeMtopSegmentId(value){
+ if(value===null||value===undefined)return '';
+ let normalized=String(value).normalize('NFKC').trim().toUpperCase().replace(/\s+/g,'');
+ if(!normalized)return '';
+ // The WFS may serialize a numeric identifier as "26" or "26.0".
+ if(/^\d+(?:[.,]0+)?$/.test(normalized)){
+  const numeric=Number(normalized.replace(',','.'));
+  if(Number.isFinite(numeric))return String(numeric);
+ }
+ return normalized;
+}
+function getSegmentedRoadProperties(feature){
+ const props=feature&&feature.properties?feature.properties:{};
+ return {
+  number:props.numero??null,
+  name:props.nombre??'',
+  department:props.depto1??'',
+  category:props.categoriza??'',
+  segment:props.nom_sd??''
+ };
+}
+function rebuildSegmentedRoadIndex(){
+ mtopSegmentedRoadsBySegment=new Map();
+ if(!mtopSegmentedRoadsGeoJSON||!Array.isArray(mtopSegmentedRoadsGeoJSON.features))return;
+ for(const feature of mtopSegmentedRoadsGeoJSON.features){
+  const data=getSegmentedRoadProperties(feature);
+  const key=normalizeMtopSegmentId(data.segment);
+  if(!key)continue;
+  if(!mtopSegmentedRoadsBySegment.has(key))mtopSegmentedRoadsBySegment.set(key,[]);
+  const list=mtopSegmentedRoadsBySegment.get(key);
+  const signature=[data.number,data.name,data.department,data.category].join('|');
+  let record=list.find(item=>item.signature===signature);
+  if(!record){
+   record={...data,signature,geometries:[]};
+   list.push(record);
+  }
+  if(feature.geometry)record.geometries.push(feature.geometry);
+ }
+}
+function getRouteGeometryDistanceMeters(point,routeRecord){
+ let minimum=Infinity;
+ for(const geometry of routeRecord.geometries||[]){
+  const lines=collectGeometryLines(geometry,[]);
+  for(const line of lines){
+   for(let i=1;i<line.length;i++){
+    const d=distancePointToRouteSegmentMeters(point,line[i-1],line[i]);
+    if(d<minimum)minimum=d;
+    if(minimum<=1)return minimum;
+   }
+  }
+ }
+ return minimum;
+}
+function findMtopRouteForMilepost(feature){
+ const props=feature&&feature.properties?feature.properties:{};
+ const key=normalizeMtopSegmentId(props.nom_sd);
+ if(!key||!mtopSegmentedRoadsBySegment.has(key))return [];
+ const points=collectBridgePointCoordinates(feature&&feature.geometry);
+ if(!points.length)return [];
+ const candidates=mtopSegmentedRoadsBySegment.get(key);
+ return candidates.map(record=>{
+  let distanceMeters=Infinity;
+  for(const point of points){
+   const d=getRouteGeometryDistanceMeters(point,record);
+   if(d<distanceMeters)distanceMeters=d;
+  }
+  return {...record,distanceMeters,spatialMatch:Number.isFinite(distanceMeters)&&distanceMeters<=250};
+ }).filter(record=>Number.isFinite(record.distanceMeters))
+  .sort((a,b)=>a.distanceMeters-b.distanceMeters);
+}
+function segmentedRoadPopup(feature){
+ const data=getSegmentedRoadProperties(feature);
+ const popup=document.createElement('div');
+ const heading=document.createElement('b');
+ heading.textContent='Ruta — segmentación dinámica del MTOP';
+ popup.appendChild(heading);
+ const fields=[
+  ['Número de ruta',data.number],
+  ['Nombre',data.name],
+  ['Departamento',data.department],
+  ['Categoría',data.category],
+  ['Identificador de segmentación',data.segment]
+ ];
+ fields.forEach(([label,value])=>{
+  if(value===null||value===undefined||String(value).trim()==='')return;
+  const row=document.createElement('div');
+  const name=document.createElement('b');name.textContent=label+': ';
+  const content=document.createElement('span');content.textContent=String(value);
+  row.append(name,content);popup.appendChild(row);
+ });
+ const note=document.createElement('small');
+ note.textContent='La geometría representa la ruta publicada por el MTOP. El identificador de segmentación se usa para relacionarla con los mojones; la progresiva requiere interpretación conforme a la documentación del MTOP.';
+ note.style.display='block';note.style.marginTop='6px';
+ popup.appendChild(note);
+ return popup;
+}
+async function loadMtopSegmentedRoads(){
+ const btn=$('loadMtopSegmentedRoads');
+ if(!roadMap){setMtopSegmentedRoadsStatus('El mapa todavía no está disponible. Recargá la página.','bad');return;}
+ btn.disabled=true;btn.textContent='Cargando rutas…';
+ setMtopSegmentedRoadsStatus('Consultando WFS del MTOP: rutas_SD:uylcami1g_sd…');
+ try{
+  const response=await fetch(MTOP_SEGMENTED_ROADS_WFS_URL,{
+   method:'GET',
+   headers:{'Accept':'application/geo+json, application/json'}
+  });
+  const body=await response.text();
+  if(!response.ok)throw new Error('El servicio WFS respondió HTTP '+response.status+'. '+body.slice(0,260));
+  let data;
+  try{data=JSON.parse(body);}
+  catch(parseError){
+   const detail=body.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+   throw new Error('El servicio no devolvió GeoJSON. '+detail.slice(0,300));
+  }
+  if(!data||!Array.isArray(data.features))throw new Error('La respuesta no contiene una colección GeoJSON de rutas.');
+  if(!data.features.length)throw new Error('El WFS respondió correctamente, pero no devolvió rutas segmentadas.');
+  mtopSegmentedRoadsGeoJSON=data;
+  rebuildSegmentedRoadIndex();
+  if(mtopSegmentedRoadsLayer)roadMap.removeLayer(mtopSegmentedRoadsLayer);
+  mtopSegmentedRoadsLayer=L.geoJSON(data,{
+   style:()=>({color:'#0f766e',weight:3,opacity:0.88}),
+   onEachFeature:(feature,layer)=>layer.bindPopup(segmentedRoadPopup(feature))
+  }).addTo(roadMap);
+  setMtopSegmentedRoadsStatus(
+   'Rutas segmentadas cargadas desde el MTOP: '+data.features.length.toLocaleString('es-UY')+
+   ' elementos y '+mtopSegmentedRoadsBySegment.size.toLocaleString('es-UY')+
+   ' identificadores de segmentación. Muestra de identificadores: '+
+   Array.from(mtopSegmentedRoadsBySegment.keys()).slice(0,8).join(', ')+
+   '. Para resolver identificadores repetidos, se compara también la geometría y la distancia al mojón.',
+   'good'
+  );
+ }catch(error){
+  mtopSegmentedRoadsGeoJSON=null;
+  mtopSegmentedRoadsBySegment=new Map();
+  if(mtopSegmentedRoadsLayer){roadMap.removeLayer(mtopSegmentedRoadsLayer);mtopSegmentedRoadsLayer=null;}
+  setMtopSegmentedRoadsStatus('No se pudieron cargar las rutas segmentadas del MTOP: '+(error&&error.message?error.message:String(error)),'bad');
+ }finally{
+  btn.disabled=false;btn.textContent='Volver a cargar rutas y segmentación del MTOP';
+ }
+}
+
+function milepostPopup(feature){
+ const props=feature.properties||{};
+ const popup=document.createElement('div');
+ const heading=document.createElement('b');
+ heading.textContent='Mojón kilométrico — datos del MTOP';
+ popup.appendChild(heading);
+ const fields=[
+  ['Progresiva publicada',props.progresiva],
+  ['Descripción',props.descripcio],
+  ['Identificador de segmentación',props.nom_sd]
+ ];
+ fields.forEach(([label,value])=>{
+  if(value===null||value===undefined||String(value).trim()==='')return;
+  const row=document.createElement('div');
+  const name=document.createElement('b');name.textContent=label+': ';
+  const content=document.createElement('span');content.textContent=String(value);
+  row.append(name,content);popup.appendChild(row);
+ });
+ const linkedRoutes=findMtopRouteForMilepost(feature);
+ if(linkedRoutes.length){
+  const nearest=linkedRoutes[0];
+  const routeTitle=document.createElement('div');
+  routeTitle.style.marginTop='7px';
+  const routeHeading=document.createElement('b');
+  routeHeading.textContent=nearest.spatialMatch
+   ?'Ruta más cercana según la geometría:'
+   :'Candidata más cercana (sin confirmar):';
+  routeTitle.appendChild(routeHeading);
+  popup.appendChild(routeTitle);
+
+  const routeParts=[];
+  if(nearest.number!==null&&nearest.number!=='')routeParts.push('Ruta '+nearest.number);
+  if(nearest.name)routeParts.push(nearest.name);
+  if(nearest.department)routeParts.push(nearest.department);
+  if(nearest.category)routeParts.push(nearest.category);
+  const routeLine=document.createElement('div');
+  routeLine.textContent=routeParts.join(' · ')||'Segmentación '+nearest.segment;
+  popup.appendChild(routeLine);
+
+  const distanceLine=document.createElement('div');
+  const distanceText=nearest.distanceMeters<1000
+   ?Math.round(nearest.distanceMeters)+' m'
+   :(nearest.distanceMeters/1000).toFixed(2).replace('.',',')+' km';
+  distanceLine.textContent='Distancia del mojón a esta geometría: '+distanceText+'.';
+  popup.appendChild(distanceLine);
+
+  const countLine=document.createElement('small');
+  countLine.textContent='Se revisaron '+linkedRoutes.length+' coincidencias con nom_sd='+String(props.nom_sd)+
+   ' y se eligió la geometría más cercana.';
+  countLine.style.display='block';
+  countLine.style.marginTop='5px';
+  popup.appendChild(countLine);
+
+  if(!nearest.spatialMatch){
+   const warning=document.createElement('div');
+   warning.textContent='La ruta más cercana está a más de 250 m. No se considera una coincidencia confirmada.';
+   popup.appendChild(warning);
+  }
+ }else{
+  const row=document.createElement('div');
+  row.textContent=mtopSegmentedRoadsGeoJSON
+   ?'No se pudo confirmar una ruta: no hay geometría coincidente y cercana para nom_sd='+String(props.nom_sd??'sin dato')+'.'
+   :'Cargá «Cargar rutas y segmentación del MTOP» para identificar la ruta por nom_sd y cercanía geográfica.';
+  popup.appendChild(row);
+ }
+ const note=document.createElement('small');
+ note.textContent='La unidad y el criterio de la progresiva deben confirmarse en la documentación del MTOP. Se muestra el valor original sin convertirlo.';
+ note.style.display='block';note.style.marginTop='6px';
+ popup.appendChild(note);
+ return popup;
+}
+async function loadMtopMileposts(){
+ const btn=$('loadMtopMileposts');
+ if(!roadMap){setMtopMilepostsStatus('El mapa todavía no está disponible. Recargá la página.','bad');return;}
+ btn.disabled=true;btn.textContent='Cargando mojones…';
+ setMtopMilepostsStatus('Consultando WFS del MTOP: rutas_SD:mojones_sd…');
+ try{
+  const response=await fetch(MTOP_MILEPOSTS_WFS_URL,{method:'GET',headers:{'Accept':'application/geo+json, application/json'}});
+  const body=await response.text();
+  if(!response.ok)throw new Error('El servicio WFS respondió HTTP '+response.status+'. '+body.slice(0,220));
+  let data;
+  try{data=JSON.parse(body);}catch(parseError){
+   const detail=body.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+   throw new Error('El servicio no devolvió GeoJSON. '+detail.slice(0,260));
+  }
+  if(!data||!Array.isArray(data.features))throw new Error('La respuesta no contiene una colección GeoJSON de mojones.');
+  if(!data.features.length)throw new Error('El WFS respondió, pero no devolvió mojones.');
+  mtopMilepostsGeoJSON=data;
+  if(mtopMilepostsLayer)roadMap.removeLayer(mtopMilepostsLayer);
+  mtopMilepostsLayer=L.geoJSON(data,{
+   pointToLayer:(feature,latlng)=>L.circleMarker(latlng,{
+    radius:5,color:'#0f172a',weight:1.5,fillColor:'#38bdf8',fillOpacity:0.95
+   }),
+   onEachFeature:(feature,layer)=>layer.bindPopup(()=>milepostPopup(feature))
+  }).addTo(roadMap);
+  setMtopMilepostsStatus('Mojones kilométricos cargados desde el WFS del MTOP: '+data.features.length.toLocaleString('es-UY')+' elementos. Tocá un punto para ver progresiva, descripción e identificador. La unidad de progresiva no se convierte.','good');
+ }catch(error){
+  mtopMilepostsGeoJSON=null;
+  if(mtopMilepostsLayer){roadMap.removeLayer(mtopMilepostsLayer);mtopMilepostsLayer=null;}
+  setMtopMilepostsStatus('No se pudieron cargar los mojones del MTOP: '+(error&&error.message?error.message:String(error)),'bad');
+ }finally{
+  btn.disabled=false;btn.textContent='Volver a cargar mojones kilométricos del MTOP';
+ }
+}
+
+function setMtopStatus(message,kind=''){
+ const el=$('mtopStatus');
+ if(!el)return;
+ el.textContent=message;
+ el.className='map-status '+kind;
+}
+function initRoadMap(){
+ if(!window.L){setMtopStatus('No se pudo cargar la biblioteca del mapa. Revisá tu conexión a internet.','bad');return;}
+ roadMap=L.map('roadMap').setView([-32.7,-56.0],6);
+ L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',{
+  maxZoom:19,
+  subdomains:'abc',
+  attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · Tiles: <a href="https://www.hotosm.org/" target="_blank" rel="noopener">Humanitarian OpenStreetMap Team</a>'
+ }).addTo(roadMap);
+ restrictionLayer=L.layerGroup().addTo(roadMap);
+ roadMap.on('click',event=>{
+  if(!restrictionPickActive)return;
+  restrictionPickActive=false;
+  roadMap.getContainer().style.cursor='';
+  selectedRestrictionLocation={lat:Number(event.latlng.lat.toFixed(6)),lng:Number(event.latlng.lng.toFixed(6))};
+  selectedBridgeReference=null;
+  $('restrictionLocationStatus').textContent='Ubicación seleccionada: '+selectedRestrictionLocation.lat+', '+selectedRestrictionLocation.lng+'.';
+  renderRestrictionMarkers();
+ });
+}
+async function loadMtopRoads(){
+ const btn=$('loadMtopRoads');
+ if(!roadMap){setMtopStatus('El mapa todavía no está disponible. Revisá tu conexión y recargá la página.','bad');return;}
+ btn.disabled=true;btn.textContent='Cargando caminos...';
+ setMtopStatus('Consultando la capa de Caminería Nacional del MTOP. Puede demorar…');
+ try{
+  const response=await fetch(MTOP_WFS_URL,{method:'GET',headers:{'Accept':'application/geo+json, application/json'}});
+  if(!response.ok){
+   const error=new Error('El servicio de descarga WFS respondió HTTP '+response.status);
+   error.status=response.status;
+   throw error;
+  }
+  const data=await response.json();
+  if(!data || !Array.isArray(data.features))throw new Error('La respuesta no tiene el formato GeoJSON esperado.');
+  if(!data.features.length)throw new Error('El servicio respondió, pero no devolvió caminos.');
+  mtopGeoJSON=data;
+  if(mtopWmsLayer){roadMap.removeLayer(mtopWmsLayer);mtopWmsLayer=null;}
+  if(mtopCalculatedRoute){roadMap.removeLayer(mtopCalculatedRoute);mtopCalculatedRoute=null;}
+  if(mtopRoadLayer)roadMap.removeLayer(mtopRoadLayer);
+  mtopRoadLayer=L.geoJSON(data,{
+   style:()=>({color:'#d97706',weight:2.2,opacity:0.85}),
+   onEachFeature:(feature,layer)=>{
+    const props=feature.properties||{};
+    const entries=Object.entries(props).filter(([k,v])=>v!==null&&v!==undefined&&String(v).trim()!=='').slice(0,8);
+    if(entries.length){
+     const content=entries.map(([k,v])=>'<b>'+String(k).replace(/[&<>"']/g,'')+'</b>: '+String(v).replace(/[&<>"']/g,'').slice(0,180)).join('<br>');
+     layer.bindPopup(content);
+    }
+   }
+  }).addTo(roadMap);
+  const bounds=mtopRoadLayer.getBounds();
+  if(bounds.isValid())roadMap.fitBounds(bounds,{padding:[12,12]});
+  setMtopStatus('Caminería del MTOP descargada: '+data.features.length.toLocaleString('es-UY')+' elementos. La geometría queda disponible para el cálculo experimental.','good');
+ }catch(error){
+  const reason=(error&&error.message)?error.message:String(error);
+  // Visual-only fallback: WMS draws the official layer as map images.
+  // It does not provide GeoJSON geometry, so it must never enable route calculation.
+  try{
+   if(mtopRoadLayer){roadMap.removeLayer(mtopRoadLayer);mtopRoadLayer=null;}
+   if(mtopWmsLayer){roadMap.removeLayer(mtopWmsLayer);mtopWmsLayer=null;}
+   mtopWmsLayer=L.tileLayer.wms(
+    'https://geoservicios.mtop.gub.uy/geoserver/inf_tte_ttelog_terrestre/v_camineria_nacional/wms',
+    {layers:'v_camineria_nacional',styles:'',format:'image/png',transparent:true,version:'1.1.1',attribution:'© MTOP Uruguay'}
+   ).addTo(roadMap);
+   mtopGeoJSON=null;
+   setMtopStatus('No se pudo descargar la geometría del MTOP ('+reason+'). Se está mostrando la capa WMS como referencia visual. Esta vista no permite calcular recorridos; probá más tarde la descarga WFS.','bad');
+  }catch(wmsError){
+   setMtopStatus('No se pudo cargar la capa del MTOP. Descarga WFS: '+reason+'. También falló la vista WMS: '+(wmsError.message||wmsError),'bad');
+  }
+ }finally{
+  btn.disabled=false;btn.textContent='Volver a cargar caminos del MTOP';
+ }
+}
+
+function setMtopBridgesStatus(message,kind=''){
+ const el=$('mtopBridgesStatus');
+ if(!el)return;
+ el.textContent=message;
+ el.className='map-status '+kind;
+}
+function bridgePopupContent(feature,layer){
+ const popup=document.createElement('div');
+ const heading=document.createElement('b');
+ heading.textContent='Puente carretero — datos del MTOP';
+ popup.appendChild(heading);
+ const props=feature.properties||{};
+ const entries=Object.entries(props).filter(([key,value])=>
+  value!==null&&value!==undefined&&String(value).trim()!==''
+ );
+ if(!entries.length){
+  const line=document.createElement('div');
+  line.textContent='El servicio no devolvió atributos descriptivos para este elemento.';
+  popup.appendChild(line);
+ }else{
+  entries.forEach(([key,value])=>{
+   const line=document.createElement('div');
+   const label=document.createElement('b');
+   label.textContent=String(key)+': ';
+   const content=document.createElement('span');
+   content.textContent=typeof value==='object'?JSON.stringify(value):String(value);
+   line.append(label,content);
+   popup.appendChild(line);
+  });
+ }
+ const note=document.createElement('small');
+ note.textContent='La capa identifica el puente, pero no informa por sí sola su límite de peso o altura libre.';
+ note.style.display='block';
+ note.style.marginTop='6px';
+ popup.appendChild(note);
+
+ const action=document.createElement('button');
+ action.type='button';
+ action.className='secondary';
+ action.textContent='Registrar restricción de este puente';
+ action.style.marginTop='9px';
+ action.style.width='100%';
+ action.addEventListener('click',()=>{
+  if(roadMap)roadMap.closePopup();
+  beginRestrictionFromBridge(feature,layer);
+ });
+ popup.appendChild(action);
+ return popup;
+}
+async function loadMtopBridges(){
+ const btn=$('loadMtopBridges');
+ if(!roadMap){
+  setMtopBridgesStatus('El mapa todavía no está disponible. Recargá la página.','bad');
+  return;
+ }
+ btn.disabled=true;
+ btn.textContent='Cargando puentes…';
+ setMtopBridgesStatus('Consultando la capa Puentes Carreteros del MTOP…');
+ try{
+  const response=await fetch(MTOP_BRIDGES_WFS_URL,{
+   method:'GET',
+   headers:{'Accept':'application/geo+json, application/json'}
+  });
+  if(!response.ok)throw new Error('El servicio WFS respondió HTTP '+response.status+'.');
+  const data=await response.json();
+  if(!data||!Array.isArray(data.features))throw new Error('La respuesta no contiene una colección GeoJSON válida.');
+  if(!data.features.length)throw new Error('El servicio respondió, pero no devolvió puentes.');
+  mtopBridgesGeoJSON=data;
+  if(mtopBridgesWmsLayer){
+   roadMap.removeLayer(mtopBridgesWmsLayer);
+   mtopBridgesWmsLayer=null;
+  }
+  if(mtopBridgesLayer)roadMap.removeLayer(mtopBridgesLayer);
+  mtopBridgesLayer=L.geoJSON(data,{
+   pointToLayer:(feature,latlng)=>L.circleMarker(latlng,{
+    radius:7,color:'#7e22ce',weight:2,fillColor:'#c084fc',fillOpacity:0.95
+   }),
+   style:()=>({color:'#7e22ce',weight:3,opacity:0.95}),
+   onEachFeature:(feature,layer)=>layer.bindPopup(bridgePopupContent(feature,layer))
+  }).addTo(roadMap);
+  const bridgeCount=data.features.length;
+  setMtopBridgesStatus('Puentes carreteros cargados desde el WFS del MTOP: '+bridgeCount.toLocaleString('es-UY')+' elementos. Tocá un marcador para consultar los atributos publicados.','good');
+ }catch(error){
+  const reason=error&&error.message?error.message:String(error);
+  mtopBridgesGeoJSON=null;
+  try{
+   if(mtopBridgesLayer){
+    roadMap.removeLayer(mtopBridgesLayer);
+    mtopBridgesLayer=null;
+   }
+   if(mtopBridgesWmsLayer){
+    roadMap.removeLayer(mtopBridgesWmsLayer);
+    mtopBridgesWmsLayer=null;
+   }
+   const wms=L.tileLayer.wms(
+    'https://geoservicios.mtop.gub.uy/geoserver/inf_tte_ttelog_terrestre/puentes_carreteros/wms',
+    {
+     layers:'puentes_carreteros',
+     styles:'',
+     format:'image/png',
+     transparent:true,
+     version:'1.1.1',
+     attribution:'© MTOP Uruguay'
+    }
+   );
+   wms.once('tileload',()=>{
+    setMtopBridgesStatus('No se pudo descargar la geometría WFS ('+reason+'). Se está mostrando una vista WMS de referencia. Esta vista no permite consultar atributos ni detectar puentes cercanos a la ruta.','bad');
+   });
+   wms.on('tileerror',()=>{
+    setMtopBridgesStatus('No se pudo cargar la capa de puentes. WFS: '+reason+' También falló la vista WMS.','bad');
+   });
+   mtopBridgesWmsLayer=wms.addTo(roadMap);
+   setMtopBridgesStatus('WFS no disponible ('+reason+'). Intentando mostrar la capa WMS del MTOP…','bad');
+  }catch(wmsError){
+   setMtopBridgesStatus('No se pudo cargar la capa de puentes. WFS: '+reason+' WMS: '+(wmsError.message||wmsError),'bad');
+  }
+ }finally{
+  btn.disabled=false;
+  btn.textContent='Volver a cargar puentes del MTOP';
+ }
+}
+
+function setMtopWorksStatus(message,kind=''){
+ const el=$('mtopWorksStatus');
+ if(!el)return;
+ el.textContent=message;
+ el.className='map-status '+kind;
+}
+function getMtopWorkProperty(props,names){
+ const entries=Object.entries(props||{});
+ for(const requested of names){
+  const found=entries.find(([key,value])=>key.toLowerCase()===requested.toLowerCase()&&
+   value!==null&&value!==undefined&&String(value).trim()!=='');
+  if(found)return found[1];
+ }
+ return null;
+}
+function formatMtopWorkAdvance(value){
+ if(value===null||value===undefined||String(value).trim()==='')return null;
+ const numeric=Number(value);
+ if(Number.isFinite(numeric))return String(numeric).replace('.',',')+'%';
+ return String(value);
+}
+function getMtopWorkFields(props){
+ return {
+  id:getMtopWorkProperty(props,['gid','id']),
+  tender:getMtopWorkProperty(props,['licitacion','licitación']),
+  route:getMtopWorkProperty(props,['ruta','carretera']),
+  description:getMtopWorkProperty(props,['descripcion','descripción','obra']),
+  initial:getMtopWorkProperty(props,['p_inicial','progresiva_inicial']),
+  final:getMtopWorkProperty(props,['p_final','progresiva_final']),
+  department:getMtopWorkProperty(props,['depto','departamento']),
+  company:getMtopWorkProperty(props,['empresa','contratista']),
+  progress:formatMtopWorkAdvance(getMtopWorkProperty(props,['avance_por','avance','porcentaje_avance'])),
+  date:getMtopWorkProperty(props,['fecha_actualizacion','fecha_actualización','fecha','actualizado','ultima_actualizacion','última_actualización','fecha_reporte'])
+ };
+}
+function worksPopupContent(feature){
+ const popup=document.createElement('div');
+ const heading=document.createElement('b');
+ heading.textContent='Obra en caminería — datos del MTOP';
+ popup.appendChild(heading);
+
+ const props=feature.properties||{};
+ const data=getMtopWorkFields(props);
+ const rows=[
+  ['Ruta',data.route],
+  ['Descripción',data.description],
+  ['Progresiva inicial',data.initial],
+  ['Progresiva final',data.final],
+  ['Departamento',data.department],
+  ['Empresa',data.company],
+  ['Licitación',data.tender],
+  ['Avance publicado',data.progress],
+  ['Identificador',data.id],
+  ['Fecha de actualización',data.date]
+ ];
+ rows.forEach(([label,value])=>{
+  if(value===null||value===undefined||String(value).trim()==='')return;
+  const line=document.createElement('div');
+  const name=document.createElement('b');
+  name.textContent=label+': ';
+  const content=document.createElement('span');
+  content.textContent=String(value);
+  line.append(name,content);
+  popup.appendChild(line);
+ });
+ if(!data.date){
+  const dateNote=document.createElement('div');
+  dateNote.textContent='Fecha de actualización: no informada en los atributos recibidos.';
+  popup.appendChild(dateNote);
+ }
+ const separator=document.createElement('hr');
+ popup.appendChild(separator);
+ const note=document.createElement('small');
+ note.textContent='La capa publica información de obras; la fecha de actualización o vigencia puede no estar disponible. Confirmá el estado actual con el MTOP antes de tomar decisiones sobre el viaje.';
+ note.style.display='block';
+ note.style.maxWidth='280px';
+ popup.appendChild(note);
+
+ // Keep other source attributes available without exposing HTML from the service.
+ const otherEntries=Object.entries(props).filter(([key,value])=>
+  value!==null&&value!==undefined&&String(value).trim()!==''&&
+  !['gid','id','licitacion','licitación','ruta','carretera','descripcion','descripción','obra',
+    'p_inicial','progresiva_inicial','p_final','progresiva_final','depto','departamento',
+    'empresa','contratista','avance_por','avance','porcentaje_avance','fecha_actualizacion',
+    'fecha_actualización','fecha','actualizado','ultima_actualizacion','última_actualización','fecha_reporte'
+  ].includes(key.toLowerCase())
+ );
+ otherEntries.forEach(([key,value])=>{
+  const line=document.createElement('div');
+  const name=document.createElement('b');
+  name.textContent=String(key)+': ';
+  const content=document.createElement('span');
+  content.textContent=typeof value==='object'?JSON.stringify(value):String(value);
+  line.append(name,content);
+  popup.appendChild(line);
+ });
+ return popup;
+}
+async function loadMtopWorks(){
+ const btn=$('loadMtopWorks');
+ if(!roadMap){
+  setMtopWorksStatus('El mapa todavía no está disponible. Recargá la página.','bad');
+  return;
+ }
+ btn.disabled=true;
+ btn.textContent='Cargando obras…';
+ setMtopWorksStatus('Consultando la capa de obras en rutas del MTOP…');
+ try{
+  const response=await fetch(MTOP_WORKS_WFS_URL,{
+   method:'GET',
+   headers:{'Accept':'application/geo+json, application/json'}
+  });
+  const body=await response.text();
+  if(!response.ok)throw new Error('El servicio WFS respondió HTTP '+response.status+'. '+body.slice(0,240));
+  let data;
+  try{data=JSON.parse(body);}
+  catch(parseError){
+   const detail=body.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+   throw new Error('El servicio no devolvió GeoJSON. '+detail.slice(0,300));
+  }
+  if(!data||!Array.isArray(data.features))throw new Error('La respuesta del WFS no contiene una lista GeoJSON de obras.');
+  if(!data.features.length)throw new Error('El WFS respondió correctamente, pero no devolvió obras.');
+  mtopWorksGeoJSON=data;
+  if(mtopWorksLayer)roadMap.removeLayer(mtopWorksLayer);
+  mtopWorksLayer=L.geoJSON(data,{
+   pointToLayer:(feature,latlng)=>L.circleMarker(latlng,{
+    radius:7,color:'#c2410c',weight:2,fillColor:'#fb923c',fillOpacity:0.95
+   }),
+   style:()=>({color:'#ea580c',weight:5,opacity:0.9,fillColor:'#fdba74',fillOpacity:0.2}),
+   onEachFeature:(feature,layer)=>layer.bindPopup(worksPopupContent(feature))
+  }).addTo(roadMap);
+  setMtopWorksStatus('Obras en rutas cargadas desde el WFS del MTOP: '+data.features.length.toLocaleString('es-UY')+' elementos. Tocá una marca o línea para consultar sus datos.','good');
+ }catch(error){
+  mtopWorksGeoJSON=null;
+  if(mtopWorksLayer){
+   roadMap.removeLayer(mtopWorksLayer);
+   mtopWorksLayer=null;
+  }
+  setMtopWorksStatus('No se pudieron cargar las obras del MTOP: '+(error&&error.message?error.message:String(error)),'bad');
+ }finally{
+  btn.disabled=false;
+  btn.textContent='Volver a cargar obras en rutas del MTOP';
+ }
+}
+
+// Construye un grafo experimental a partir de los vértices de las líneas del MTOP.
+// Solo conecta coordenadas coincidentes al redondear; no corrige intersecciones ni restricciones.
+function routeDistance(a,b){
+ const rad=x=>x*Math.PI/180, R=6371000;
+ const dLat=rad(b[1]-a[1]), dLon=rad(b[0]-a[0]);
+ const q=Math.sin(dLat/2)**2+Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(dLon/2)**2;
+ return 2*R*Math.asin(Math.sqrt(q));
+}
+function extractLines(g,out=[]){
+ if(!g)return out;
+ if(g.type==='LineString')out.push(g.coordinates);
+ else if(g.type==='MultiLineString')out.push(...g.coordinates);
+ else if(g.type==='GeometryCollection')for(const x of g.geometries||[])extractLines(x,out);
+ return out;
+}
+function buildMtopGraph(){
+ if(!mtopGeoJSON?.features?.length)throw new Error('Primero cargá los caminos del MTOP.');
+ const nodes=new Map();
+ const segments=[];
+ // Caja geográfica aproximada de Uruguay: evita ajustar puntos a caminos del otro lado de la frontera.
+ const inUruguay=c=>Number.isFinite(+c[0])&&Number.isFinite(+c[1])&&
+  +c[0]>=-58.7&&+c[0]<=-53.0&&+c[1]>=-35.3&&+c[1]<=-30.0;
+ const key=c=>Number(c[0]).toFixed(5)+','+Number(c[1]).toFixed(5);
+ const getNode=c=>{
+  const k=key(c);let n=nodes.get(k);
+  if(!n){n={key:k,coord:[Number(c[0]),Number(c[1])],edges:[]};nodes.set(k,n);}
+  return n;
+ };
+ for(const f of mtopGeoJSON.features){
+  for(const line of extractLines(f.geometry)){
+   for(let i=1;i<line.length;i++){
+    const a=line[i-1],b=line[i];
+    if(!a||!b||!inUruguay(a)||!inUruguay(b))continue;
+    const na=getNode(a),nb=getNode(b);
+    if(na===nb)continue;
+    const w=routeDistance(na.coord,nb.coord);
+    if(w>0&&w<10000){
+     na.edges.push([nb.key,w]);nb.edges.push([na.key,w]);
+     segments.push({id:segments.length,a:na,b:nb});
+    }
+   }
+  }
+ }
+ nodes.segments=segments;
+ return nodes;
+}
+class MinHeap{
+ constructor(){this.a=[];}
+ push(x){const a=this.a;a.push(x);let i=a.length-1;while(i){let p=(i-1)>>1;if(a[p][0]<=x[0])break;a[i]=a[p];i=p;}a[i]=x;}
+ pop(){const a=this.a;if(!a.length)return null;const top=a[0],last=a.pop();if(a.length){let i=0;while(true){let l=i*2+1,r=l+1,m=i;if(l<a.length&&a[l][0]<a[m][0])m=l;if(r<a.length&&a[r][0]<a[m][0])m=r;if(m===i)break;a[i]=a[m];i=m;}a[i]=last;}return top;}
+}
+function shortestMtopPath(nodes,startNode,endNode){
+ if(!nodes||!startNode||!endNode) return null;
+ const distances=new Map();
+ const previous=new Map();
+ const heap=new MinHeap();
+ distances.set(startNode.key,0);
+ heap.push([0,startNode.key]);
+
+ while(true){
+  const entry=heap.pop();
+  if(!entry)break;
+  const [distance,key]=entry;
+  if(distance!==distances.get(key))continue; // descarta entradas viejas de la cola
+  if(key===endNode.key)break;
+
+  const current=nodes.get(key);
+  if(!current)continue;
+  for(const edge of current.edges||[]){
+   const nextKey=edge[0],weight=Number(edge[1]);
+   if(!Number.isFinite(weight)||weight<0)continue;
+   const next=nodes.get(nextKey);
+   if(!next)continue;
+   const candidate=distance+weight;
+   const known=distances.get(nextKey);
+   if(known===undefined||candidate<known){
+    distances.set(nextKey,candidate);
+    previous.set(nextKey,key);
+    heap.push([candidate,nextKey]);
+   }
+  }
+ }
+
+ const total=distances.get(endNode.key);
+ if(total===undefined)return null;
+ const keys=[];
+ let cursor=endNode.key;
+ keys.push(cursor);
+ while(cursor!==startNode.key){
+  cursor=previous.get(cursor);
+  if(cursor===undefined)return null;
+  keys.push(cursor);
+  if(keys.length>nodes.size+2)return null; // protección ante una cadena inválida
+ }
+ keys.reverse();
+
+ const coordinates=[];
+ for(const key of keys){
+  const node=nodes.get(key);
+  if(!node||!Array.isArray(node.coord))return null;
+  const point=[Number(node.coord[0]),Number(node.coord[1])];
+  if(!Number.isFinite(point[0])||!Number.isFinite(point[1]))return null;
+  if(!coordinates.length||coordinates[coordinates.length-1][0]!==point[0]||coordinates[coordinates.length-1][1]!==point[1]){
+   coordinates.push(point);
+  }
+ }
+ if(coordinates.length<2)return null;
+ return {coordinates,meters:total};
+}
+function nearestGraphSnap(nodes,coord,label){
+ let best=null,bestDistance=Infinity,bestT=0,bestCoord=null;
+ const rad=x=>x*Math.PI/180;
+ const cosLat=Math.cos(rad(coord[1]));
+ for(const segment of nodes.segments||[]){
+  const a=segment.a.coord,b=segment.b.coord;
+  // Proyección local en metros para hallar el punto más cercano del tramo.
+  const ax=(a[0]-coord[0])*111320*cosLat, ay=(a[1]-coord[1])*110540;
+  const bx=(b[0]-coord[0])*111320*cosLat, by=(b[1]-coord[1])*110540;
+  const dx=bx-ax,dy=by-ay,den=dx*dx+dy*dy;
+  if(!den)continue;
+  const t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/den));
+  const projected=[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])];
+  const distance=routeDistance(coord,projected);
+  if(distance<bestDistance){best=segment;bestDistance=distance;bestT=t;bestCoord=projected;}
+ }
+ if(!best)return {node:null,distance:Infinity,segmentId:null};
+ const snapKey='__snap_'+label;
+ const snap={key:snapKey,coord:bestCoord,edges:[]};
+ const distanceA=routeDistance(bestCoord,best.a.coord);
+ const distanceB=routeDistance(bestCoord,best.b.coord);
+ snap.edges.push([best.a.key,distanceA]);
+ snap.edges.push([best.b.key,distanceB]);
+ best.a.edges.push([snapKey,distanceA]);
+ best.b.edges.push([snapKey,distanceB]);
+ nodes.set(snapKey,snap);
+ return {node:snap,distance:bestDistance,segmentId:best.id};
+}
+async function geocodeRoutePlace(q){
+ const normalizePlace = value => String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+ const knownPlaces = {
+  'paysandu':[-58.0756,-32.3214],
+  'salto':[-57.9667,-31.3833],
+  'artigas':[-56.4667,-30.4000],
+  'tacuarembo':[-55.9833,-31.7167],
+  'durazno':[-56.5167,-33.3806],
+  'florida':[-56.2142,-34.0956],
+  'montevideo':[-56.1645,-34.9011],
+  'mercedes':[-58.0305,-33.2524],
+  'fray bentos':[-58.3030,-33.1325],
+  'young':[-57.6333,-32.6833],
+  'bella union':[-57.6000,-30.2500],
+  'tranqueras':[-55.7500,-31.2000],
+  'paso de los toros':[-56.5000,-32.8167],
+  'trinidad':[-56.9011,-33.5165],
+  'minas':[-55.2377,-34.3759],
+  'san jose de mayo':[-56.7136,-34.3375],
+  'colonia del sacramento':[-57.8400,-34.4626],
+  'melo':[-54.1667,-32.3667],
+  'rocha':[-54.3333,-34.4833]
+ };
+ const normalized = normalizePlace(q).replace(/,? uruguay$/,'').trim();
+ if(knownPlaces[normalized]) return knownPlaces[normalized];
+ const url='https://photon.komoot.io/api/?limit=5&q='+encodeURIComponent(String(q).trim()+', Uruguay');
+ const r=await fetch(url,{headers:{'Accept':'application/json'}});
+ if(!r.ok)throw new Error('No se pudo buscar “'+q+'” (servicio de ubicación, HTTP '+r.status+'). Para ciudades principales de Uruguay se usan coordenadas locales.');
+ const data=await r.json();
+ const features=Array.isArray(data.features)?data.features:[];
+ const match=features.find(f=>{
+  const p=f.properties||{};
+  return String(p.country||'').toLowerCase()==='uruguay' &&
+   Array.isArray(f.geometry?.coordinates) &&
+   Number.isFinite(Number(f.geometry.coordinates[0])) &&
+   Number.isFinite(Number(f.geometry.coordinates[1]));
+ });
+ if(!match)throw new Error('No encontramos “'+q+'” en Uruguay. Probá escribiendo una ciudad reconocida o una dirección más completa.');
+ return [Number(match.geometry.coordinates[0]),Number(match.geometry.coordinates[1])];
+}
+function distancePointToRouteSegmentMeters(point,a,b){
+ // Todos los puntos se reciben como [longitud, latitud].
+ const meanLat=(Number(point[1])+Number(a[1])+Number(b[1]))/3;
+ const cosLat=Math.cos(meanLat*Math.PI/180);
+ const project=c=>[
+  (Number(c[0])-Number(point[0]))*111320*cosLat,
+  (Number(c[1])-Number(point[1]))*110540
+ ];
+ const pa=project(a),pb=project(b);
+ const dx=pb[0]-pa[0],dy=pb[1]-pa[1];
+ const denominator=dx*dx+dy*dy;
+ const t=denominator?Math.max(0,Math.min(1,-(pa[0]*dx+pa[1]*dy)/denominator)):0;
+ return Math.hypot(pa[0]+t*dx,pa[1]+t*dy);
+}
+function findNearbyRouteRestrictions(routeCoordinates,radiusMeters=300){
+ const active=restrictions.filter(item=>
+  item.status!=='historical'&&
+  Number.isFinite(Number(item.lat))&&Number.isFinite(Number(item.lng))&&
+  Number(item.lat)>=-90&&Number(item.lat)<=90&&
+  Number(item.lng)>=-180&&Number(item.lng)<=180
+ );
+ const nearby=[];
+ for(const item of active){
+  const point=[Number(item.lng),Number(item.lat)];
+  let minimum=Infinity;
+  for(let i=1;i<routeCoordinates.length;i++){
+   const distance=distancePointToRouteSegmentMeters(point,routeCoordinates[i-1],routeCoordinates[i]);
+   if(distance<minimum)minimum=distance;
+   if(minimum<=25)break;
+  }
+  if(minimum<=radiusMeters)nearby.push({...item,distanceMeters:minimum});
+ }
+ return nearby.sort((a,b)=>a.distanceMeters-b.distanceMeters);
+}
+function collectBridgePointCoordinates(geometry){
+ if(!geometry)return [];
+ if(geometry.type==='Point'&&Array.isArray(geometry.coordinates)){
+  const c=geometry.coordinates;
+  if(c.length>=2&&Number.isFinite(Number(c[0]))&&Number.isFinite(Number(c[1])))return [[Number(c[0]),Number(c[1])]];
+ }
+ if(geometry.type==='MultiPoint'&&Array.isArray(geometry.coordinates)){
+  return geometry.coordinates.filter(c=>Array.isArray(c)&&c.length>=2&&Number.isFinite(Number(c[0]))&&Number.isFinite(Number(c[1])))
+   .map(c=>[Number(c[0]),Number(c[1])]);
+ }
+ if(geometry.type==='GeometryCollection'&&Array.isArray(geometry.geometries)){
+  return geometry.geometries.flatMap(collectBridgePointCoordinates);
+ }
+ return [];
+}
+function findNearbyMtopBridges(routeCoordinates,radiusMeters=150){
+ if(!mtopBridgesGeoJSON||!Array.isArray(mtopBridgesGeoJSON.features))return null;
+ const nearby=[];
+ for(const feature of mtopBridgesGeoJSON.features){
+  const points=collectBridgePointCoordinates(feature.geometry);
+  let minimum=Infinity;
+  for(const point of points){
+   for(let i=1;i<routeCoordinates.length;i++){
+    const distance=distancePointToRouteSegmentMeters(point,routeCoordinates[i-1],routeCoordinates[i]);
+    if(distance<minimum)minimum=distance;
+    if(minimum<=10)break;
+   }
+   if(minimum<=10)break;
+  }
+  if(minimum<=radiusMeters){
+   const props=feature.properties||{};
+   nearby.push({
+    distanceMeters:minimum,
+    name:props.nom||props.nombre||props.name||'Puente sin nombre publicado',
+    route:props.ruta||'',
+    department:props.depto||'',
+    segment:props.n_tram||'',
+    length:props.larg,
+    width:props.anch,
+    code:props.cod||''
+   });
+  }
+ }
+ return nearby.sort((a,b)=>a.distanceMeters-b.distanceMeters);
+}
+function collectGeometryLines(geometry,out=[]){
+ if(!geometry)return out;
+ const addLine=coords=>{
+  if(Array.isArray(coords)&&coords.length>=2&&Array.isArray(coords[0])&&typeof coords[0][0]==='number'){
+   out.push(coords);
+  }
+ };
+ if(geometry.type==='LineString')addLine(geometry.coordinates);
+ else if(geometry.type==='MultiLineString'||geometry.type==='Polygon'){
+  (geometry.coordinates||[]).forEach(addLine);
+ }else if(geometry.type==='MultiPolygon'){
+  (geometry.coordinates||[]).forEach(poly=>(poly||[]).forEach(addLine));
+ }else if(geometry.type==='GeometryCollection'){
+  (geometry.geometries||[]).forEach(g=>collectGeometryLines(g,out));
+ }
+ return out;
+}
+function collectGeometryPoints(geometry,out=[]){
+ if(!geometry)return out;
+ const walk=value=>{
+  if(!Array.isArray(value))return;
+  if(value.length>=2&&typeof value[0]==='number'&&typeof value[1]==='number'){
+   out.push([Number(value[0]),Number(value[1])]);
+  }else value.forEach(walk);
+ };
+ if(geometry.type==='GeometryCollection'){
+  (geometry.geometries||[]).forEach(g=>collectGeometryPoints(g,out));
+ }else walk(geometry.coordinates);
+ return out;
+}
+function minimumWorkToRouteDistance(feature,routeCoordinates){
+ const geometry=feature.geometry;
+ if(!geometry||routeCoordinates.length<2)return Infinity;
+ const points=collectGeometryPoints(geometry,[]);
+ let minimum=Infinity;
+ for(const point of points){
+  for(let i=1;i<routeCoordinates.length;i++){
+   const d=distancePointToRouteSegmentMeters(point,routeCoordinates[i-1],routeCoordinates[i]);
+   if(d<minimum)minimum=d;
+   if(minimum<=10)return minimum;
+  }
+ }
+ // Also check whether line segments cross or pass close between their vertices.
+ const lines=collectGeometryLines(geometry,[]);
+ for(const line of lines){
+  for(let j=1;j<line.length;j++){
+   const a=line[j-1],b=line[j];
+   for(let i=1;i<routeCoordinates.length;i++){
+    const ra=routeCoordinates[i-1],rb=routeCoordinates[i];
+    const d=Math.min(
+     distancePointToRouteSegmentMeters(a,ra,rb),
+     distancePointToRouteSegmentMeters(b,ra,rb),
+     distancePointToRouteSegmentMeters(ra,a,b),
+     distancePointToRouteSegmentMeters(rb,a,b)
+    );
+    if(d<minimum)minimum=d;
+    if(minimum<=10)return minimum;
+   }
+  }
+ }
+ return minimum;
+}
+function getWorkSummary(feature,index){
+ const props=feature.properties||{};
+ const data=getMtopWorkFields(props);
+ const parts=[];
+ if(data.route)parts.push('Ruta '+data.route);
+ if(data.description)parts.push(String(data.description));
+ else if(data.initial!==null||data.final!==null){
+  parts.push('Progresiva '+(data.initial??'no indicada')+' a '+(data.final??'no indicada'));
+ }
+ if(data.department)parts.push(String(data.department));
+ if(data.company)parts.push('Empresa: '+data.company);
+ if(data.progress)parts.push('Avance publicado: '+data.progress);
+ if(data.tender)parts.push('Licitación: '+data.tender);
+ if(data.id!==null)parts.push('ID: '+data.id);
+ if(data.date)parts.push('Fecha informada: '+data.date);
+ else parts.push('Fecha de actualización no informada');
+ return parts.length?parts.join(' · '):'Obra '+(index+1)+' (sin atributos descriptivos)';
+}
+function findNearbyMtopWorks(routeCoordinates,radiusMeters=300){
+ if(!mtopWorksGeoJSON||!Array.isArray(mtopWorksGeoJSON.features))return null;
+ const nearby=[];
+ mtopWorksGeoJSON.features.forEach((feature,index)=>{
+  const distance=minimumWorkToRouteDistance(feature,routeCoordinates);
+  if(distance<=radiusMeters){
+   nearby.push({distanceMeters:distance,summary:getWorkSummary(feature,index)});
+  }
+ });
+ return nearby.sort((a,b)=>a.distanceMeters-b.distanceMeters);
+}
+function getMilepostCoordinates(feature){
+ return collectBridgePointCoordinates(feature&&feature.geometry);
+}
+function findNearbyMtopMileposts(routeCoordinates,radiusMeters=500){
+ if(!mtopMilepostsGeoJSON||!Array.isArray(mtopMilepostsGeoJSON.features))return null;
+ const nearby=[];
+ for(const feature of mtopMilepostsGeoJSON.features){
+  const points=getMilepostCoordinates(feature);
+  let minimum=Infinity;
+  for(const point of points){
+   for(let i=1;i<routeCoordinates.length;i++){
+    const d=distancePointToRouteSegmentMeters(point,routeCoordinates[i-1],routeCoordinates[i]);
+    if(d<minimum)minimum=d;
+    if(minimum<=15)break;
+   }
+   if(minimum<=15)break;
+  }
+  if(minimum<=radiusMeters){
+   const p=feature.properties||{};
+   nearby.push({
+    distanceMeters:minimum,
+    progression:p.progresiva,
+    description:p.descripcio||'',
+    segment:p.nom_sd||'',
+    linkedRoutes:findMtopRouteForMilepost(feature)
+   });
+  }
+ }
+ return nearby.sort((a,b)=>a.distanceMeters-b.distanceMeters);
+}
+function showRouteMilepostAlerts(routeCoordinates){
+ const panel=$('routeMilepostAlerts');
+ if(!panel)return;
+ const nearby=findNearbyMtopMileposts(routeCoordinates,500);
+ if(nearby===null){
+  panel.className='warning';
+  panel.textContent='Mojones kilométricos: todavía no comprobados. Tocá «Cargar mojones kilométricos del MTOP» y volvé a calcular.';
+  return;
+ }
+ if(!nearby.length){
+  panel.className='warning';
+  panel.textContent='Mojones kilométricos: no se encontraron puntos a menos de 500 m del recorrido. Esto no demuestra que falten tramos en la ruta ni permite deducir kilómetros.';
+  return;
+ }
+ panel.className='warning';
+ const lines=nearby.slice(0,10).map(item=>{
+  const distance=item.distanceMeters<1000?Math.round(item.distanceMeters)+' m':(item.distanceMeters/1000).toFixed(2).replace('.',',')+' km';
+  const parts=[];
+  if(item.progression!==null&&item.progression!==undefined&&String(item.progression).trim()!=='')parts.push('progresiva publicada: '+item.progression+' (unidad sin confirmar)');
+  if(item.segment)parts.push('segmentación: '+item.segment);
+  if(item.linkedRoutes&&item.linkedRoutes.length){
+   const route=item.linkedRoutes[0];
+   const routeParts=[];
+   if(route.number!==null&&route.number!=='')routeParts.push('Ruta '+route.number);
+   if(route.name)routeParts.push(route.name);
+   if(route.department)routeParts.push(route.department);
+   if(routeParts.length)parts.push((route.spatialMatch?'ruta más cercana: ':'candidata no confirmada: ')+routeParts.join(' · '));
+   if(Number.isFinite(route.distanceMeters))parts.push('geometría a '+Math.round(route.distanceMeters)+' m del mojón');
+  }
+  if(item.description)parts.push(item.description);
+  return distance+' de la ruta — '+(parts.join(' · ')||'Mojón sin descripción');
+ });
+ panel.textContent='Mojones próximos al recorrido (hasta 500 m): '+nearby.length+' encontrados. '+lines.join(' | ')+'. Son referencias puntuales cercanas; no se deben interpretar como kilometraje exacto del trayecto hasta confirmar la unidad y la relación de la progresiva con cada ruta.';
+}
+
+function showRouteWorksAlerts(routeCoordinates){
+ const panel=$('routeWorksAlerts');
+ if(!panel)return;
+ const nearby=findNearbyMtopWorks(routeCoordinates,300);
+ if(nearby===null){
+  panel.className='warning';
+  panel.textContent='Obras del MTOP: todavía no comprobadas. Tocá «Cargar obras en rutas del MTOP» y volvé a calcular el recorrido.';
+  return;
+ }
+ if(!nearby.length){
+  panel.className='warning';
+  panel.textContent='Obras del MTOP: no se encontraron registros a menos de 300 m del recorrido. Esto no demuestra que no existan obras o cortes; comprobá la información y la señalización vigente.';
+  return;
+ }
+ panel.className='warning bad';
+ const lines=nearby.slice(0,12).map(item=>{
+  const distance=item.distanceMeters<1000?
+   Math.round(item.distanceMeters)+' m':
+   (item.distanceMeters/1000).toFixed(2).replace('.',',')+' km';
+  return distance+' de la ruta — '+item.summary;
+ });
+ panel.textContent='ATENCIÓN: se encontraron '+nearby.length+' registro(s) de obras publicados por el MTOP a menos de 300 m del recorrido: '+lines.join(' | ')+'. La capa no informa necesariamente si la obra sigue activa ni si existe un corte. Verificá estado, vigencia y fecha con el MTOP antes de circular.';
+}
+
+function showRouteBridgeAlerts(routeCoordinates){
+ const panel=$('routeBridgeAlerts');
+ if(!panel)return;
+ const nearby=findNearbyMtopBridges(routeCoordinates,150);
+ if(nearby===null){
+  panel.className='warning';
+  panel.textContent='Puentes del MTOP: todavía no comprobados. Primero tocá «Cargar puentes carreteros del MTOP» y después volvé a calcular. La ruta no está verificada frente a puentes.';
+  return;
+ }
+ if(!nearby.length){
+  panel.className='warning';
+  panel.textContent='Puentes del MTOP: no se encontraron puntos de puente a menos de 150 m de este recorrido. Esto no confirma que no haya puentes ni restricciones: la capa puede estar incompleta o tener diferencias de ubicación.';
+  return;
+ }
+ panel.className='warning bad';
+ const lines=nearby.map(bridge=>{
+  const distance=bridge.distanceMeters<1000
+   ?Math.round(bridge.distanceMeters)+' m'
+   :(bridge.distanceMeters/1000).toFixed(2).replace('.',',')+' km';
+  const details=[
+   bridge.name,
+   distance+' de la línea calculada',
+   bridge.route?'Ruta: '+bridge.route:'',
+   bridge.department?'Departamento: '+bridge.department:'',
+   bridge.segment?'Tramo: '+bridge.segment:'',
+   bridge.length!==undefined?'larg publicado: '+bridge.length:'',
+   bridge.width!==undefined?'anch publicado: '+bridge.width:'',
+   bridge.code?'Código: '+bridge.code:''
+  ].filter(Boolean);
+  return details.join(' · ');
+ });
+ panel.textContent='ATENCIÓN: el MTOP informa '+nearby.length+' puente(s) a menos de 150 m del recorrido: '+lines.join(' | ')+'. Los campos larg/anch se muestran tal como los publica la capa; no se interpretan como límites ni confirman capacidad, altura libre o habilitación para este camión.';
+}
+
+const vehicleMeasurementFields={
+ pbt:{id:'vehiclePbt',label:'peso bruto actual',unit:'t'},
+ height:{id:'vehicleHeight',label:'altura total cargado',unit:'m'},
+ width:{id:'vehicleWidth',label:'ancho total',unit:'m'},
+ length:{id:'vehicleLength',label:'largo total',unit:'m'}
+};
+function readVehicleMeasurement(metric){
+ const config=vehicleMeasurementFields[metric];
+ if(!config)return null;
+ const raw=$(config.id).value.trim().replace(',','.');
+ if(!raw)return null;
+ const number=Number(raw);
+ return Number.isFinite(number)&&number>0?number:null;
+}
+function formatMeasurement(value){
+ return Number(value).toLocaleString('es-UY',{minimumFractionDigits:0,maximumFractionDigits:2});
+}
+function compareRestrictionWithVehicle(item){
+ const metric=item.metric;
+ const config=restrictionMetricInfo[metric];
+ const statePrefix=item.status==='pending'?'Dato pendiente de verificar. ':
+  item.status==='reported'?'Dato marcado como reportado/confirmado en la fuente. ':'';
+ const expired=item.validUntil&&item.validUntil<getLocalDateString();
+ if(expired)return 'VIGENCIA VENCIDA según la fecha ingresada ('+item.validUntil+'). Confirmar con la fuente antes de considerarlo vigente.';
+ if(metric==='noTransit')return statePrefix+'Prohibición de circulación registrada: requiere confirmar vigencia, alcance y permisos.';
+ if(metric==='axle'||metric==='group')return statePrefix+'Sin comparación automática: falta la carga real por eje/grupo y su configuración.';
+ if(!config||!['pbt','height','width','length'].includes(metric))return statePrefix+'Sin comparación automática para este tipo de dato.';
+ const actual=readVehicleMeasurement(metric);
+ if(actual===null)return statePrefix+'Sin comparar: completá «'+vehicleMeasurementFields[metric].label+'» en Vehículo de referencia.';
+ if(item.limitValue===null||item.limitValue===undefined||!Number.isFinite(Number(item.limitValue)))return statePrefix+'El registro no contiene un valor numérico de límite.';
+ const limit=Number(item.limitValue);
+ const unit=config.unit;
+ const actualText=formatMeasurement(actual)+' '+unit;
+ const limitText=formatMeasurement(limit)+' '+unit;
+ if(actual>limit+0.0001)return statePrefix+'POSIBLE EXCESO según los valores cargados: vehículo '+actualText+'; límite registrado '+limitText+'. Verificar medición y fuente.';
+ if(Math.abs(actual-limit)<=0.0001)return statePrefix+'En el límite registrado ('+actualText+'). Verificar medición, tolerancias y fuente.';
+ return statePrefix+'El valor ingresado ('+actualText+') está por debajo del límite registrado ('+limitText+'); esto no confirma que el tramo esté habilitado.';
+}
+function getLocalDateString(){
+ const now=new Date();
+ const year=now.getFullYear();
+ const month=String(now.getMonth()+1).padStart(2,'0');
+ const day=String(now.getDate()).padStart(2,'0');
+ return year+'-'+month+'-'+day;
+}
+function updateGeneralVehicleThresholds(){
+ const panel=$('vehicleRegulatoryCheck');
+ if(!panel)return;
+ const findings=[];
+ let needsAttention=false;
+ const pbt=readVehicleMeasurement('pbt');
+ const height=readVehicleMeasurement('height');
+ const width=readVehicleMeasurement('width');
+ const length=readVehicleMeasurement('length');
+
+ if(pbt!==null){
+  if(pbt>45){
+   needsAttention=true;
+   findings.push('PBT '+formatMeasurement(pbt)+' t: supera la referencia de 45 t y entra en el umbral de carga especial de la Resolución 8/022.');
+  }else{
+   findings.push('PBT '+formatMeasurement(pbt)+' t: no supera 45 t, pero el peso autorizado puede ser menor por neumáticos, fabricante, normativa, ejes y permisos.');
+  }
+ }
+ if(height!==null){
+  if(height>4.30){
+   needsAttention=true;
+   findings.push('Altura '+formatMeasurement(height)+' m: supera 4,30 m; la Resolución 8/022 la incluye entre las condiciones de carga especial.');
+  }else if(height>4.10){
+   needsAttention=true;
+   findings.push('Altura '+formatMeasurement(height)+' m: supera 4,10 m; el margen hasta 4,30 m solo se contempla en corredores autorizados.');
+  }else{
+   findings.push('Altura '+formatMeasurement(height)+' m: no supera 4,10 m, pero todavía deben comprobarse las alturas libres de puentes y estructuras.');
+  }
+ }
+ if(width!==null){
+  if(width>2.60){
+   needsAttention=true;
+   findings.push('Ancho '+formatMeasurement(width)+' m: supera 2,60 m y entra en el umbral de carga especial.');
+  }else{
+   findings.push('Ancho '+formatMeasurement(width)+' m: no supera la referencia general de 2,60 m.');
+  }
+ }
+ if(length!==null){
+  if(length>20.00){
+   needsAttention=true;
+   findings.push('Largo '+formatMeasurement(length)+' m: supera 20,00 m para camión con remolque y entra en el umbral de carga especial.');
+  }else{
+   findings.push('Largo '+formatMeasurement(length)+' m: no supera la referencia de 20,00 m para camión con remolque.');
+  }
+ }
+ if(!findings.length){
+  panel.className='warning';
+  panel.textContent='Chequeo orientativo: completá el peso bruto actual, la altura cargado, el ancho y el largo para revisar los umbrales generales del MTOP.';
+  return;
+ }
+ panel.className=needsAttention?'warning bad':'warning';
+ panel.textContent=findings.join(' ');
+ panel.textContent+=' Este chequeo no valida pesos por eje, capacidad de puentes, permisos ni habilitación de la ruta.';
+}
+
+function updateVehicleComparisonStatus(){
+ const panel=$('vehicleComparisonStatus');
+ if(!panel)return;
+ const labels=Object.entries(vehicleMeasurementFields).map(([metric,field])=>{
+  const value=readVehicleMeasurement(metric);
+  return value===null?field.label+': sin cargar':field.label+': '+formatMeasurement(value)+' '+field.unit;
+ });
+ panel.textContent=labels.join(' · ')+'. Peso por eje/grupo: sin configurar.';
+ updateGeneralVehicleThresholds();
+}
+Object.values(vehicleMeasurementFields).forEach(field=>{
+ $(field.id).addEventListener('input',updateVehicleComparisonStatus);
+});
+
+function showRouteRestrictionAlerts(routeCoordinates){
+ const panel=$('routeRestrictionAlerts');
+ if(!panel)return;
+ const nearby=findNearbyRouteRestrictions(routeCoordinates,300);
+ if(!nearby.length){
+  panel.className='warning';
+  panel.textContent='Alertas del registro: no hay puntos guardados (pendientes o reportados) a menos de 300 m del recorrido. Esto NO demuestra que el camino esté libre de restricciones; el registro puede estar incompleto o desactualizado.';
+  return;
+ }
+ panel.className='warning bad';
+ const lines=nearby.map(item=>{
+  const distance=item.distanceMeters<1000?
+   Math.round(item.distanceMeters)+' m':
+   (item.distanceMeters/1000).toFixed(2).replace('.',',')+' km';
+  return (item.type||'Registro')+' — '+distance+' de la ruta'+
+   (restrictionLimitSummary(item)?' — '+restrictionLimitSummary(item):'')+
+   (item.road?' — '+item.road:'')+
+   (item.description?' — '+item.description:'')+
+   (restrictionBridgeSummary(item)?' — '+restrictionBridgeSummary(item):'')+
+   (item.validUntil?' — Vigencia hasta: '+item.validUntil:'')+
+   (item.statusLabel?' — '+item.statusLabel:' — Pendiente de verificar')+
+   ' — '+compareRestrictionWithVehicle(item)+
+   (item.source?' — Fuente: '+item.source:'');
+ });
+ panel.textContent='ATENCIÓN: se encontraron '+nearby.length+' registro(s) a menos de 300 m del recorrido: '+lines.join(' | ')+'. La comparación usa las medidas ingresadas y datos manuales; no verifica el dato ni autoriza o desvía la ruta.';
+}
+
+async function calculateMtopRoute(){
+ const btn=$('calculateMtopRoute'),panel=$('mtopRouteResult');
+ const from=$('routeFrom').value.trim(),to=$('routeTo').value.trim();
+ if(!from||!to){panel.textContent='Escribí el origen y el destino antes de calcular.';return;}
+ if(!mtopGeoJSON){panel.textContent='Primero tocá “Cargar caminos del MTOP”.';return;}
+ btn.disabled=true;btn.textContent='Calculando…';panel.textContent='Buscando los lugares y construyendo la red vial…';
+ $('routeRestrictionAlerts').className='warning';$('routeRestrictionAlerts').textContent='Revisando registros guardados cerca del recorrido…';
+ try{
+  const a=await geocodeRoutePlace(from);
+  await new Promise(resolve=>setTimeout(resolve,1100));
+  const b=await geocodeRoutePlace(to);
+  const nodes=buildMtopGraph();
+  if(nodes.size<2||!nodes.segments?.length)throw new Error('No hay suficientes tramos del MTOP dentro de Uruguay para calcular.');
+  panel.textContent='Red vial de Uruguay cargada ('+nodes.size.toLocaleString('es-UY')+' nodos). Ajustando los puntos a los caminos…';
+  const na=nearestGraphSnap(nodes,a,'origen'),nb=nearestGraphSnap(nodes,b,'destino');
+  if(!na.node||!nb.node)throw new Error('No se encontró un tramo de camino adecuado cerca del origen o destino.');
+  if(na.distance>15000||nb.distance>15000)throw new Error('El origen o destino queda a más de 15 km de la caminería disponible dentro de Uruguay.');
+  // Si ambos puntos caen sobre el mismo tramo, también se permite recorrer directamente ese segmento.
+  if(na.segmentId===nb.segmentId){
+   const direct=routeDistance(na.node.coord,nb.node.coord);
+   na.node.edges.push([nb.node.key,direct]);nb.node.edges.push([na.node.key,direct]);
+  }
+  const result=shortestMtopPath(nodes,na.node,nb.node);
+  if(!result)throw new Error('No encontramos una conexión continua entre esos puntos en la geometría disponible del MTOP.');
+  if(mtopCalculatedRoute)roadMap.removeLayer(mtopCalculatedRoute);
+  if(mtopRouteMarkers)roadMap.removeLayer(mtopRouteMarkers);
+  mtopCalculatedRoute=L.polyline(result.coordinates.map(c=>[c[1],c[0]]),{color:'#2563eb',weight:6,opacity:.95}).addTo(roadMap);
+  showRouteRestrictionAlerts(result.coordinates);
+  showRouteBridgeAlerts(result.coordinates);
+  showRouteMilepostAlerts(result.coordinates);
+  showRouteWorksAlerts(result.coordinates);
+  mtopRouteMarkers=L.layerGroup([
+   L.circleMarker([na.node.coord[1],na.node.coord[0]],{radius:7,color:'#14532d',weight:2,fillColor:'#22c55e',fillOpacity:1}).bindPopup('Inicio ajustado a la caminería del MTOP'),
+   L.circleMarker([nb.node.coord[1],nb.node.coord[0]],{radius:7,color:'#7f1d1d',weight:2,fillColor:'#ef4444',fillOpacity:1}).bindPopup('Destino ajustado a la caminería del MTOP')
+  ]).addTo(roadMap);
+  roadMap.fitBounds(mtopCalculatedRoute.getBounds(),{padding:[25,25]});
+  const distanceKm=result.meters/1000;
+  const km=distanceKm.toFixed(1).replace('.',',');
+  const snapA=(na.distance/1000).toFixed(2).replace('.',',');
+  const snapB=(nb.distance/1000).toFixed(2).replace('.',',');
+  panel.className='warning';
+  panel.textContent='Recorrido experimental encontrado: '+km+' km siguiendo segmentos del MTOP dentro de Uruguay. Ajuste a camino: origen '+snapA+' km; destino '+snapB+' km. Los círculos verde y rojo marcan dónde empieza y termina la ruta sobre la red vial. No es una ruta certificada para camiones ni verifica puentes, peso, altura, ancho, obras o permisos.';
+ }catch(e){
+  panel.className='warning bad';
+  panel.textContent='No se pudo calcular: '+e.message+' Este resultado no debe usarse para guiar un viaje real.';
+ }
+ finally{btn.disabled=false;btn.textContent='Calcular recorrido experimental con MTOP';}
+}
+
+let data=[];
+function status(msg,kind=''){ $('status').textContent=msg; $('status').className=kind; }
+function readData(){
+ try {
+  const raw=localStorage.getItem(KEY);
+  const parsed=raw?JSON.parse(raw):[];
+  if(!Array.isArray(parsed)) throw new Error('Formato de datos inválido');
+  data=parsed;
+  return true;
+ } catch(e) { data=[]; status('No se pudo leer el almacenamiento: '+e.message,'bad'); return false; }
+}
+function persist(){
+ try {
+  localStorage.setItem(KEY,JSON.stringify(data));
+  const check=JSON.parse(localStorage.getItem(KEY)||'null');
+  if(!Array.isArray(check)||check.length!==data.length) throw new Error('La comprobación no coincide');
+  return true;
+ } catch(e) { status('No se pudo guardar: '+e.message,'bad'); return false; }
+}
+function render(){
+ const list=$('list'); list.innerHTML='';
+ const saved=$('savedRoute');
+ if(saved){
+  const current=saved.value;
+  saved.innerHTML='<option value="">Elegir un destino guardado...</option>';
+  data.forEach((d,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=d.name+' — '+d.dept;saved.append(o);});
+  if(current!=='' && data[Number(current)]) saved.value=current;
+ }
+ if(!data.length){list.innerHTML='<p class="muted">No hay destinos guardados todavía.</p>';return;}
+ data.forEach((d,i)=>{
+  const el=document.createElement('div');el.className='item';
+  const info=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small');
+  b.textContent=d.name;small.textContent=d.type+' · '+d.dept+' · '+d.ref;info.append(b,small);
+  const actions=document.createElement('div');actions.className='row';
+  const find=document.createElement('button');find.textContent='Buscar';find.onclick=()=>window.open('https://www.openstreetmap.org/search?query='+encodeURIComponent(d.ref+', '+d.dept+', Uruguay'),'_blank','noopener');
+  const del=document.createElement('button');del.textContent='Eliminar';del.className='danger';del.onclick=()=>{
+   data.splice(i,1);if(persist()){render();status('Destino eliminado y cambios guardados.','good');}
+  };
+  actions.append(find,del);el.append(info,actions);list.append(el);
+ });
+}
+$('save').onclick=()=>{
+ const name=$('name').value.trim(),ref=$('ref').value.trim();
+ if(!name||!ref){status('Completá el nombre y la dirección o referencia.','bad');return;}
+ data.push({name,type:$('type').value,dept:$('dept').value,ref});
+ if(persist()){render();status('¡Destino guardado! Probá recargar la página para comprobarlo.','good');$('name').value='';$('ref').value='';}
+ else {data.pop();render();}
+};
+$('export').onclick=()=>{
+ const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='truck-gps-destinos.json';a.click();URL.revokeObjectURL(a.href);
+ status('Copia de seguridad descargada.','good');
+};
+$('importBtn').onclick=()=>$('importFile').click();
+$('importFile').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+  const imported=JSON.parse(await file.text());if(!Array.isArray(imported))throw new Error('El archivo no tiene el formato esperado');
+  data=imported;if(persist()){render();status('Copia importada correctamente.','good');}
+ }catch(err){status('No se pudo importar: '+err.message,'bad');}
+ e.target.value='';
+};
+
+$('savedRoute').onchange=()=>{
+ const i=$('savedRoute').value;
+ if(i!=='' && data[Number(i)]){
+  const d=data[Number(i)];
+  $('routeTo').value=d.ref+', '+d.dept+', Uruguay';
+ }
+};
+
+const CHECK_IDS=['checkBridges','checkHeight','checkWidth','checkRoad','checkWorks','checkPermission'];
+$('evaluateRoute').onclick=()=>{
+ const values=CHECK_IDS.map(id=>$(id).value);
+ const source=$('checkSource').value.trim();
+ const hasNo=values.includes('no');
+ const hasUnknown=values.includes('unknown');
+ const panel=$('routeAssessment');
+ if(hasNo){
+  panel.className='warning bad';
+  panel.textContent='RESULTADO: hay al menos una restricción incompatible o un tramo no adecuado. No uses este recorrido hasta consultar al organismo responsable y confirmar una alternativa.';
+ } else if(hasUnknown){
+  panel.className='warning';
+  panel.textContent='RESULTADO: NO VERIFICADO. Faltan comprobaciones. No se puede considerar apto para el camión con zorra.';
+ } else {
+  panel.className='warning';
+  panel.textContent='RESULTADO: controles declarados como comprobados. Esto no certifica que la ruta sea apta ni reemplaza la confirmación oficial y actualizada antes de circular.';
+ }
+ if(source) panel.textContent += ' Referencia anotada: '+source+'.';
+};
+$('resetChecks').onclick=()=>{
+ CHECK_IDS.forEach(id=>$(id).value='unknown');
+ $('checkSource').value='';
+ $('routeAssessment').className='warning';
+ $('routeAssessment').textContent='Estado: recorrido sin verificar. Completá los controles antes de considerar el viaje.';
+};
+
+const restrictionMetricInfo={
+ pbt:{label:'Peso bruto total máximo',unit:'t'},
+ axle:{label:'Peso máximo por eje',unit:'t/eje'},
+ group:{label:'Peso máximo por grupo de ejes',unit:'t/grupo'},
+ height:{label:'Altura máxima del vehículo',unit:'m'},
+ width:{label:'Ancho máximo del vehículo',unit:'m'},
+ length:{label:'Largo máximo del vehículo',unit:'m'},
+ noTransit:{label:'Prohibición de circulación',unit:''}
+};
+function updateRestrictionMetricUI(){
+ const metric=$('restrictionMetric').value;
+ const config=restrictionMetricInfo[metric];
+ const wrap=$('restrictionValueWrap');
+ if(!config||metric==='noTransit'){
+  wrap.hidden=true;
+  $('restrictionValue').value='';
+  return;
+ }
+ wrap.hidden=false;
+ $('restrictionValueLabel').textContent=config.label+' ('+config.unit+')';
+ $('restrictionValue').placeholder='Valor en '+config.unit;
+}
+function restrictionLimitSummary(item){
+ const metric=item.metric;
+ const config=restrictionMetricInfo[metric];
+ if(!config)return '';
+ if(metric==='noTransit')return config.label;
+ if(item.limitValue===null||item.limitValue===undefined||item.limitValue==='')return config.label+' (valor no cargado)';
+ const value=Number(item.limitValue);
+ if(!Number.isFinite(value))return config.label+': '+item.limitValue+' '+config.unit;
+ return config.label+': '+String(value).replace('.',',')+' '+config.unit;
+}
+function restrictionBridgeSummary(item){
+ const bridge=item&&item.bridgeReference;
+ if(!bridge)return '';
+ const parts=[];
+ if(bridge.name)parts.push(bridge.name);
+ if(bridge.code)parts.push('código MTOP '+bridge.code);
+ if(bridge.route)parts.push('Ruta '+bridge.route);
+ if(bridge.department)parts.push(bridge.department);
+ if(bridge.progress)parts.push('prog. '+bridge.progress);
+ return parts.length?'Puente vinculado: '+parts.join(' · '):'';
+}
+function restrictionExtraSummary(item){
+ const parts=[];
+ const limit=restrictionLimitSummary(item);
+ if(limit)parts.push(limit);
+ if(item.validUntil)parts.push('Vigencia hasta: '+item.validUntil);
+ if(item.date)parts.push('Consultado: '+item.date);
+ return parts.join(' · ');
+}
+$('restrictionMetric').addEventListener('change',updateRestrictionMetricUI);
+
+function saveRestrictions(){
+ try{localStorage.setItem(RESTRICTIONS_KEY,JSON.stringify(restrictions));return true;}
+ catch(e){$('restrictionStatusMessage').textContent='No se pudo guardar el registro: '+e.message;return false;}
+}
+function readRestrictions(){
+ try{
+  const raw=localStorage.getItem(RESTRICTIONS_KEY);
+  const parsed=raw?JSON.parse(raw):[];
+  restrictions=Array.isArray(parsed)?parsed:[];
+ }catch(e){
+  restrictions=[];
+  $('restrictionStatusMessage').textContent='No se pudieron leer los registros: '+e.message;
+ }
+}
+function restrictionColor(status){
+ if(status==='reported')return '#b91c1c';
+ if(status==='historical')return '#64748b';
+ return '#d97706';
+}
+function renderRestrictionMarkers(){
+ if(!roadMap||!restrictionLayer)return;
+ restrictionLayer.clearLayers();
+ restrictionMarkerById=new Map();
+ restrictions.forEach(item=>{
+  if(!Number.isFinite(Number(item.lat))||!Number.isFinite(Number(item.lng)))return;
+  const marker=L.circleMarker([Number(item.lat),Number(item.lng)],{
+   radius:8,color:restrictionColor(item.status),weight:2,fillColor:restrictionColor(item.status),fillOpacity:.88
+  }).addTo(restrictionLayer);
+  const popup=document.createElement('div');
+  const title=document.createElement('b');title.textContent=item.type||'Registro';popup.appendChild(title);
+  [restrictionLimitSummary(item),item.description,item.road,restrictionBridgeSummary(item),restrictionExtraSummary(item),'Estado: '+(item.statusLabel||'Pendiente de verificar'),'Fuente: '+(item.source||'No indicada')].filter(Boolean).forEach(line=>{
+   const p=document.createElement('div');p.textContent=line||'';popup.appendChild(p);
+  });
+  marker.bindPopup(popup);
+  restrictionMarkerById.set(item.id,marker);
+ });
+}
+function renderRestrictions(){
+ const list=$('restrictionList');list.innerHTML='';
+ if(!restrictions.length){
+  $('restrictionStatusMessage').textContent='Todavía no hay restricciones o alertas guardadas.';
+  renderRestrictionMarkers();return;
+ }
+ $('restrictionStatusMessage').textContent='Registros guardados: '+restrictions.length+'. Los marcadores se muestran en el mapa.';
+ restrictions.forEach((item,index)=>{
+  const card=document.createElement('div');card.className='restriction-item';
+  const title=document.createElement('b');
+  const dot=document.createElement('span');dot.className='status-dot';dot.style.background=restrictionColor(item.status);
+  title.appendChild(dot);title.appendChild(document.createTextNode(item.type||'Registro'));
+  const details=document.createElement('small');
+  details.textContent=[item.road||'Sin referencia de ruta',restrictionLimitSummary(item),item.description||'Sin detalle',restrictionBridgeSummary(item),restrictionExtraSummary(item),item.statusLabel||'Pendiente',item.source||'Sin fuente'].filter(Boolean).join(' · ');
+  const coords=document.createElement('small');coords.textContent='Ubicación: '+Number(item.lat).toFixed(6)+', '+Number(item.lng).toFixed(6);
+  const actions=document.createElement('div');actions.className='row';actions.style.marginTop='8px';
+  const view=document.createElement('button');view.type='button';view.className='secondary';view.textContent='Ver en el mapa';
+  view.onclick=()=>{
+   const marker=restrictionMarkerById.get(item.id);
+   if(marker&&roadMap){roadMap.setView(marker.getLatLng(),14);marker.openPopup();}
+  };
+  const remove=document.createElement('button');remove.type='button';remove.className='danger';remove.textContent='Eliminar';
+  remove.onclick=()=>{
+   if(!confirm('¿Eliminar este registro?'))return;
+   restrictions.splice(index,1);
+   if(saveRestrictions())renderRestrictions();
+  };
+  actions.append(view,remove);card.append(title,details,coords,actions);list.appendChild(card);
+ });
+ renderRestrictionMarkers();
+}
+function statusLabel(value){
+ if(value==='reported')return 'Restricción reportada / confirmada en la fuente';
+ if(value==='historical')return 'Dato histórico o no vigente';
+ return 'Pendiente de verificar';
+}
+function beginRestrictionFromBridge(feature,layer){
+ const props=feature&&feature.properties?feature.properties:{};
+ let latlng=null;
+ if(layer&&typeof layer.getLatLng==='function'){
+  latlng=layer.getLatLng();
+ }else if(layer&&typeof layer.getBounds==='function'){
+  const bounds=layer.getBounds();
+  if(bounds&&bounds.isValid())latlng=bounds.getCenter();
+ }
+ if(!latlng&&feature&&feature.geometry){
+  const geometry=feature.geometry;
+  if(geometry.type==='Point'&&Array.isArray(geometry.coordinates)){
+   latlng={lng:Number(geometry.coordinates[0]),lat:Number(geometry.coordinates[1])};
+  }else if(geometry.type==='MultiPoint'&&Array.isArray(geometry.coordinates)&&geometry.coordinates.length){
+   const first=geometry.coordinates[0];
+   latlng={lng:Number(first[0]),lat:Number(first[1])};
+  }
+ }
+ if(!latlng||!Number.isFinite(Number(latlng.lat))||!Number.isFinite(Number(latlng.lng))){
+  $('restrictionStatusMessage').textContent='No se pudo obtener la ubicación del puente. Elegila manualmente en el mapa.';
+  return;
+ }
+ selectedRestrictionLocation={
+  lat:Number(Number(latlng.lat).toFixed(6)),
+  lng:Number(Number(latlng.lng).toFixed(6))
+ };
+ selectedBridgeReference={
+  source:'MTOP Puentes Carreteros',
+  code:props.cod??props.gid??'',
+  name:props.nom??props.nombre??'Puente sin nombre',
+  route:props.ruta??'',
+  department:props.depto??'',
+  segment:props.n_tram??'',
+  progress:props.prog??''
+ };
+ const referenceParts=[];
+ if(selectedBridgeReference.route)referenceParts.push('Ruta '+selectedBridgeReference.route);
+ if(selectedBridgeReference.department)referenceParts.push(selectedBridgeReference.department);
+ if(selectedBridgeReference.progress)referenceParts.push('prog. '+selectedBridgeReference.progress);
+ if(selectedBridgeReference.name)referenceParts.push(selectedBridgeReference.name);
+ if(selectedBridgeReference.code)referenceParts.push('código '+selectedBridgeReference.code);
+ $('restrictionType').value='Puente – límite de peso';
+ $('restrictionRoad').value=referenceParts.join(' · ');
+ $('restrictionDescription').value='Puente identificado por el MTOP. '+selectedBridgeReference.name+
+  (selectedBridgeReference.segment?' · tramo '+selectedBridgeReference.segment:'')+
+  (props.larg!==undefined?' · largo publicado: '+props.larg:'')+
+  (props.anch!==undefined?' · ancho publicado: '+props.anch:'')+
+  '. La capa no publica aquí el límite de peso ni la altura libre.';
+ $('restrictionSource').value='MTOP — capa Puentes Carreteros'+
+  (selectedBridgeReference.code?' · código '+selectedBridgeReference.code:'');
+ $('restrictionMetric').value='';
+ $('restrictionValue').value='';
+ updateRestrictionMetricUI();
+ $('restrictionLocationStatus').textContent='Puente seleccionado: '+selectedBridgeReference.name+
+  ' · '+selectedRestrictionLocation.lat+', '+selectedRestrictionLocation.lng+'.';
+ $('restrictionStatusMessage').textContent='Ubicación y datos del puente completados. Elegí el tipo de límite e ingresá un valor solo si tenés una fuente que lo confirme.';
+ $('restrictionRegister').scrollIntoView({behavior:'smooth',block:'start'});
+ renderRestrictionMarkers();
+}
+
+$('pickRestrictionLocation').onclick=()=>{
+ if(!roadMap){$('restrictionLocationStatus').textContent='El mapa no está disponible.';return;}
+ restrictionPickActive=true;
+ roadMap.getContainer().style.cursor='crosshair';
+ $('restrictionLocationStatus').textContent='Ahora hacé clic exactamente en el lugar del mapa donde está el puente, corte o restricción.';
+ $('roadMap').scrollIntoView({behavior:'smooth',block:'center'});
+};
+$('saveRestriction').onclick=()=>{
+ const type=$('restrictionType').value;
+ const status=$('restrictionStatus').value;
+ const date=$('restrictionDate').value;
+ const road=$('restrictionRoad').value.trim();
+ const description=$('restrictionDescription').value.trim();
+ const source=$('restrictionSource').value.trim();
+ const metric=$('restrictionMetric').value;
+ const metricConfig=restrictionMetricInfo[metric];
+ const valueText=$('restrictionValue').value.trim();
+ const limitValue=valueText===''?null:Number(valueText);
+ const validUntil=$('restrictionValidUntil').value;
+ if(!selectedRestrictionLocation){$('restrictionStatusMessage').textContent='Primero elegí la ubicación en el mapa.';return;}
+ if(!description){$('restrictionStatusMessage').textContent='Escribí un detalle del dato o de la restricción.';return;}
+ if(!source){$('restrictionStatusMessage').textContent='Anotá la fuente del dato. Puede ser un organismo, un enlace o un cartel observado.';return;}
+ if(metric&&metric!=='noTransit'&&(!Number.isFinite(limitValue)||limitValue<=0)){
+  $('restrictionStatusMessage').textContent='Ingresá un valor numérico válido para el límite seleccionado.';
+  return;
+ }
+ if(metric==='noTransit'&&valueText){
+  $('restrictionStatusMessage').textContent='La prohibición de circulación no lleva un valor numérico.';
+  return;
+ }
+ const record={
+  id:'restriction_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),
+  type,status,statusLabel:statusLabel(status),date,road,description,source,
+  metric:metric||null,limitValue:metricConfig&&metric!=='noTransit'?limitValue:null,
+  unit:metricConfig?metricConfig.unit:'',validUntil:validUntil||'',
+  bridgeReference:selectedBridgeReference?{...selectedBridgeReference}:null,
+  lat:selectedRestrictionLocation.lat,lng:selectedRestrictionLocation.lng,
+  createdAt:new Date().toISOString()
+ };
+ restrictions.unshift(record);
+ if(saveRestrictions()){
+  selectedRestrictionLocation=null;
+  selectedBridgeReference=null;
+  $('restrictionLocationStatus').textContent='Ubicación: todavía no seleccionada.';
+  $('restrictionRoad').value='';$('restrictionDescription').value='';$('restrictionSource').value='';
+  $('restrictionStatus').value='pending';
+  $('restrictionMetric').value='';
+  $('restrictionValue').value='';
+  $('restrictionValidUntil').value='';
+  updateRestrictionMetricUI();
+updateVehicleComparisonStatus();
+  renderRestrictions();
+  $('restrictionStatusMessage').textContent='Registro guardado. Revisá la fuente y la vigencia antes de usarlo.';
+ }
+};
+$('exportRestrictions').onclick=()=>{
+ const blob=new Blob([JSON.stringify(restrictions,null,2)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='truck-gps-restricciones.json';a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$('importRestrictionsBtn').onclick=()=>$('importRestrictionsFile').click();
+$('importRestrictionsFile').onchange=async event=>{
+ const file=event.target.files?.[0];if(!file)return;
+ try{
+  const imported=JSON.parse(await file.text());
+  if(!Array.isArray(imported))throw new Error('El archivo debe contener una lista de registros.');
+  const valid=imported.filter(item=>
+   item&&typeof item==='object'&&typeof item.description==='string'&&
+   Number.isFinite(Number(item.lat))&&Number.isFinite(Number(item.lng))&&
+   Number(item.lat)>=-90&&Number(item.lat)<=90&&Number(item.lng)>=-180&&Number(item.lng)<=180
+  );
+  if(!valid.length)throw new Error('No se encontraron registros válidos con coordenadas.');
+  const known=new Set(restrictions.map(item=>item.id));
+  let added=0;
+  valid.forEach((item,i)=>{
+   const copy={...item,id:item.id&&!known.has(item.id)?item.id:'imported_'+Date.now()+'_'+i};
+   restrictions.push(copy);added++;
+  });
+  if(saveRestrictions()){renderRestrictions();$('restrictionStatusMessage').textContent='Registros importados: '+added+'. Comprobá las fuentes y su vigencia.';}
+ }catch(error){$('restrictionStatusMessage').textContent='No se pudo importar: '+error.message;}
+ event.target.value='';
+};
+
+$('restrictionDate').value=new Date().toISOString().slice(0,10);
+
+initRoadMap();
+$('loadMtopRoads').onclick=loadMtopRoads;
+$('loadMtopBridges').onclick=loadMtopBridges;
+$('loadMtopWorks').onclick=loadMtopWorks;
+$('loadMtopMileposts').onclick=loadMtopMileposts;
+$('loadMtopSegmentedRoads').onclick=loadMtopSegmentedRoads;
+$('searchMtopRouteButton').onclick=searchMtopRouteByNumber;
+$('clearMtopRouteSearch').onclick=clearMtopRouteSearch;
+$('searchMtopRouteNumber').addEventListener('keydown',event=>{if(event.key==='Enter')searchMtopRouteByNumber();});
+$('calculateMtopRoute').onclick=calculateMtopRoute;
+readData();render();readRestrictions();renderRestrictions();updateRestrictionMetricUI();
+if(location.protocol==='https:' || (location.protocol==='http:' && (location.hostname==='localhost' || location.hostname==='127.0.0.1'))) status('Truck GPS está funcionando. Los destinos se guardan en este navegador.','good');
+else status('Para guardar destinos, abrí Truck GPS desde su sitio publicado en GitHub Pages.','bad');
+</script></body></html>
